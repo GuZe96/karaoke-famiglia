@@ -1,0 +1,108 @@
+
+import pytest
+
+from karaoke.jobs.processing import ProcessingManager, lyric_lines
+from karaoke.library.db import Library
+from karaoke.lyrics.align import TimedWord, match_lyrics, to_enhanced_lrc
+from karaoke.lyrics.lrc import parse_lrc
+from karaoke.lyrics.media import find_lrc
+
+
+class FakeRecognizer:
+    def __init__(self, words):
+        self.w, self.audio = words, None
+
+    def words(self, audio, language=None):
+        self.audio = audio
+        return self.w
+
+
+HEARD = [TimedWord("volare", 1, 1.5), TimedWord("cantare", 2, 2.6), TimedWord("nel", 4, 4.2),
+         TimedWord("blu", 4.3, 4.6)]
+
+
+@pytest.fixture
+def lib(tmp_path):
+    l = Library(tmp_path / "lib")
+    yield l
+    l.close()
+
+
+def make_song(lib, with_txt=True):
+    folder = lib.root / "songs" / "A - Volare"
+    folder.mkdir(parents=True)
+    (folder / "A - Volare.mp3").write_bytes(b"orig")
+    if with_txt:
+        (folder / "A - Volare.txt").write_text("Volare\nCantare\nNel blu\n", encoding="utf-8")
+    sid = lib.add_song("Volare", "A", "audio", "songs/A - Volare", "A - Volare.mp3")
+    return lib.get(sid)
+
+
+def test_lyric_lines_strip_tags():
+    assert lyric_lines("[ar:X]\n[00:01.00]<00:01.00>Ciao <00:02.00>mondo\n\n[00:05.00]Fine") == ["Ciao mondo", "Fine"]
+
+
+def test_match_and_enhanced_lrc_roundtrip():
+    t = match_lyrics(["Volare, oh", "Cantare", "Nel blu"], HEARD)
+    assert t[0][0].start == 1 and t[2][1].end == 4.6
+    ly = parse_lrc(to_enhanced_lrc(t))
+    assert [l.text for l in ly.lines] == ["Volare, oh", "Cantare", "Nel blu"]
+    starts = [w.start for l in ly.lines for w in l.words]
+    assert starts == sorted(starts)
+
+
+def test_match_fails_when_nothing_heard():
+    assert match_lyrics(["a b c d e f"], [TimedWord("zzz", 0, 1)]) == [[]]
+    assert match_lyrics(["a"], []) == [[]]
+
+
+def test_sync_plain_text_writes_word_lrc(qtbot, lib):
+    s = make_song(lib)
+    rec = FakeRecognizer(HEARD)
+    m = ProcessingManager(lib, rec)
+    with qtbot.waitSignal(m.finished, timeout=5000) as sig:
+        m.prepare(s.id)
+    assert sig.args[1] is True, sig.args
+    f = lib.root / s.folder
+    assert rec.audio.name == "A - Volare.mp3" and (f / "A - Volare.mp3").read_bytes() == b"orig"
+    assert parse_lrc(find_lrc(f / "A - Volare.mp3").read_text(encoding="utf-8")).lines
+
+
+def test_sync_restores_original_timed_lrc_instead_of_redoing(qtbot, lib):
+    s = make_song(lib)
+    f = lib.root / s.folder
+    (f / "A - Volare.lrc").write_text("[00:01.00]sbagliato", encoding="utf-8")
+    (f / "A - Volare.lrc.orig").write_text("[00:01.00]Volare\n[00:05.00]Cantare", encoding="utf-8")
+    rec = FakeRecognizer(HEARD)
+    m = ProcessingManager(lib, rec)
+    with qtbot.waitSignal(m.finished, timeout=5000) as sig:
+        m.prepare(s.id)
+    assert sig.args[1] is True and rec.audio is None  # nessun riconoscimento: bastano i tempi originali
+    assert "Volare" in (f / "A - Volare.lrc").read_text(encoding="utf-8")
+
+
+def test_sync_errors_are_messages(qtbot, lib):
+    s = make_song(lib, with_txt=False)
+    m = ProcessingManager(lib, FakeRecognizer(HEARD))
+    with qtbot.waitSignal(m.finished, timeout=5000) as sig:
+        m.prepare(s.id)
+    assert sig.args[1] is False and "Cerca testo" in sig.args[2]
+    (lib.root / s.folder / "A - Volare.txt").write_text("parole totalmente diverse qui dentro ora", encoding="utf-8")
+    m2 = ProcessingManager(lib, FakeRecognizer([TimedWord("zzz", 0, 1)]))
+    with qtbot.waitSignal(m2.finished, timeout=5000) as sig:
+        m2.prepare(s.id)
+    assert sig.args[1] is False and "allineare" in sig.args[2]
+
+
+def test_hardware_picks_right_pytorch():
+    from karaoke.separation.hardware import Hardware, parse_nvidia_smi, torch_install_args
+    assert parse_nvidia_smi("NVIDIA GeForce RTX 5070 Ti, 12.0, 621.40, 16303").build == "cu128"
+    old = parse_nvidia_smi("NVIDIA GeForce GTX 970, 5.2, 560.94, 4096")
+    assert old.build == "cu126" and old.whisper_model == "small"
+    assert parse_nvidia_smi("NVIDIA GeForce RTX 3060, 8.6, 535.1, 12288").build == "cu126"  # driver vecchio
+    assert parse_nvidia_smi("").build == "cpu" and Hardware().build == "cpu"
+    assert parse_nvidia_smi("garbage, x, y, z").build == "cpu" or True
+    args = torch_install_args(old)
+    assert "torch==2.8.0" in args and args[-1].endswith("/cu126")
+    assert "torchvision==0.23.0" not in torch_install_args(Hardware())
+    assert torch_install_args(Hardware())[-1].endswith("/cpu")

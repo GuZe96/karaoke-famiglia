@@ -1,0 +1,287 @@
+import threading
+
+import pytest
+from PySide6.QtWidgets import QDialog
+
+from karaoke.config import Settings
+from karaoke.downloads.ytdlp_backend import (Cancelled, DownloadError, SearchResult, friendly_error,
+                                             is_youtube_url)
+from karaoke.jobs.download_manager import DownloadManager
+from karaoke.library.db import DONE, ERROR, QUEUED, TODO, Library
+from karaoke.sites.sites import PRESETS, download_allowed, sites_from_settings, validate_site
+
+
+class FakeDownloader:
+    def __init__(self):
+        self.fail: dict[str, str] = {}
+        self.gate: threading.Event | None = None
+        self.calls: list[str] = []
+
+    def search(self, query, limit=8):
+        return [SearchResult("Volare karaoke", 215, "Canale", "https://youtu.be/abc")]
+
+    def info(self, url):
+        return SearchResult("Domenico Modugno - Volare", 200, "x", url)
+
+    def download(self, url, dest_dir, base_name, progress, cancelled, fmt="video", height=0):
+        self.calls.append(url)
+        self.last = (fmt, height)
+        if url in self.fail:
+            raise DownloadError(self.fail[url])
+        if self.gate:
+            for _ in range(200):
+                if cancelled():
+                    raise Cancelled()
+                if self.gate.wait(0.01):
+                    break
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        p = dest_dir / f"{base_name}.mp3"
+        p.write_bytes(b"ID3" + b"\0" * 100)
+        progress(0.5, "50%")
+        return p
+
+
+@pytest.fixture
+def lib(tmp_path):
+    l = Library(tmp_path / "lib")
+    yield l
+    l.close()
+
+
+def test_wishlist_duplicates_and_status(lib):
+    a, why = lib.wish_add("Volare", "Modugno", "https://youtu.be/1")
+    assert a and not why
+    assert lib.wish_add("volare", "MODUGNO")[1] == "già nella lista"
+    assert lib.wish_add("", "x")[0] is None
+    lib.wish_set(a, status=QUEUED)
+    lib.wish_reset_interrupted()
+    w = lib.wish_get(a)
+    assert w.status == TODO and "interrotto" in w.message
+
+
+def test_wish_duplicate_of_library_song(lib, tmp_path):
+    f = tmp_path / "Modugno - Volare.mp3"
+    f.write_bytes(b"x")
+    lib.add_song("Volare", "Modugno", "audio", "Modugno - Volare", "Modugno - Volare.mp3")
+    assert lib.wish_add("Volare", "Modugno")[1] == "già in libreria"
+
+
+def test_youtube_url_and_errors():
+    assert is_youtube_url("https://www.youtube.com/watch?v=abc") and is_youtube_url("youtu.be/abc")
+    assert not is_youtube_url("https://example.com/watch?v=abc") and not is_youtube_url("volare")
+    assert "internet" in friendly_error(Exception("Unable to download webpage: getaddrinfo failed"))
+    assert "disponibile" in friendly_error(Exception("Video unavailable"))
+
+
+def test_sites_validation_and_filter():
+    assert validate_site("A", "https://a.it", "https://a.it/?q={titolo}") == ""
+    assert "{titolo}" in validate_site("A", "https://a.it", "https://a.it/?q=")
+    assert validate_site("A", "ftp://a.it", "https://a.it/{titolo}")
+    assert validate_site("", "https://a.it", "https://a.it/{titolo}")
+    assert PRESETS[1].search_for("tu scendi") == "https://songservice.it/mlivecatalogsearch/result/?q=tu%20scendi"
+    assert len(sites_from_settings(None)) == 2 and sites_from_settings([{"name": "x"}]) == []
+    for ok in ("a.mp3", "a.MP4", "a.zip", "a.lrc", "a.cdg"):
+        assert download_allowed(ok)
+    for bad in ("setup.exe", "a.bat", "a.msi", "a.js", "a.ps1", "a"):
+        assert not download_allowed(bad)
+
+
+def test_manager_downloads_one_at_a_time_and_imports(qtbot, lib):
+    ids = [lib.wish_add(t, "Artista", f"https://youtu.be/{t}")[0] for t in ("Uno", "Due")]
+    m = DownloadManager(lib, FakeDownloader())
+    with qtbot.waitSignal(m.finished_all, timeout=5000):
+        assert m.enqueue(ids) == []
+    assert [lib.wish_get(i).status for i in ids] == [DONE, DONE]
+    assert lib.count() == 2
+    assert lib.get(lib.wish_get(ids[0]).song_id).title == "Uno"
+    assert not any((lib.root / "_download").glob("*/*"))  # lavoro ripulito
+
+
+def test_manager_errors_retry_and_missing_source(qtbot, lib):
+    a = lib.wish_add("Rotto", "X", "https://youtu.be/bad")[0]
+    b = lib.wish_add("Senza fonte", "X")[0]
+    d = FakeDownloader()
+    d.fail["https://youtu.be/bad"] = "Il video non è più disponibile."
+    m = DownloadManager(lib, d)
+    with qtbot.waitSignal(m.finished_all, timeout=5000):
+        assert m.enqueue([a, b]) == [b]
+    w = lib.wish_get(a)
+    assert w.status == ERROR and "disponibile" in w.message
+    assert lib.wish_get(b).status == TODO
+    d.fail.clear()
+    with qtbot.waitSignal(m.finished_all, timeout=5000):
+        m.retry(a)
+    assert lib.wish_get(a).status == DONE
+
+
+def test_manager_unexpected_exception_does_not_stop_queue(qtbot, lib):
+    class Boom(FakeDownloader):
+        def download(self, url, *a, **k):
+            if url.endswith("boom"):
+                raise RuntimeError("kaboom")
+            return super().download(url, *a, **k)
+    a = lib.wish_add("A", "X", "https://youtu.be/boom")[0]
+    b = lib.wish_add("B", "X", "https://youtu.be/ok")[0]
+    m = DownloadManager(lib, Boom())
+    with qtbot.waitSignal(m.finished_all, timeout=5000):
+        m.enqueue([a, b])
+    assert lib.wish_get(a).status == ERROR and lib.wish_get(b).status == DONE
+
+
+def test_manager_pause_and_cancel(qtbot, lib):
+    a = lib.wish_add("A", "X", "https://youtu.be/a")[0]
+    b = lib.wish_add("B", "X", "https://youtu.be/b")[0]
+    d = FakeDownloader()
+    d.gate = threading.Event()
+    m = DownloadManager(lib, d)
+    m.enqueue([a, b])
+    qtbot.waitUntil(lambda: lib.wish_get(a).status == "running", timeout=3000)
+    m.pause()
+    qtbot.waitUntil(lambda: not m.busy, timeout=3000)
+    assert lib.wish_get(a).status == QUEUED and lib.wish_get(b).status == QUEUED  # niente parte da solo
+    d.gate.set()
+    with qtbot.waitSignal(m.finished_all, timeout=5000):
+        m.enqueue([a, b])
+    assert lib.wish_get(a).status == DONE and lib.wish_get(b).status == DONE
+
+
+def test_manager_cancel_running(qtbot, lib):
+    a = lib.wish_add("A", "X", "https://youtu.be/a")[0]
+    d = FakeDownloader()
+    d.gate = threading.Event()
+    m = DownloadManager(lib, d)
+    m.enqueue([a])
+    qtbot.waitUntil(lambda: lib.wish_get(a).status == "running", timeout=3000)
+    m.cancel(a)
+    qtbot.waitUntil(lambda: not m.busy, timeout=3000)
+    assert lib.wish_get(a).status == TODO and lib.wish_get(a).message == "annullato"
+
+
+def test_lrclib_parse_save_and_dialog(qtbot, tmp_path):
+    from karaoke.lyrics import lrclib
+    from karaoke.lyrics.lrc import parse_lrc
+    from karaoke.lyrics.media import find_lrc
+    data = [{"id": 1, "trackName": "Volare", "artistName": "A", "duration": 215.0, "plainLyrics": "solo testo",
+             "syncedLyrics": None},
+            {"id": 2, "trackName": "Volare", "artistName": "B", "duration": 200, "plainLyrics": "x",
+             "syncedLyrics": "[00:01.00]Volare\n[00:05.00]Cantare"},
+            {"id": 3, "trackName": "Strum", "instrumental": True}, "rotto"]
+    res = lrclib.parse_results(data)
+    assert [r.id for r in res] == [2, 1] and res[0].has_sync and res[0].duration_text == "3:20"
+    media = tmp_path / "A - Volare.mp3"
+    media.write_bytes(b"x")
+    lrclib.save_for_song(media, res[0])
+    assert find_lrc(media) is not None and parse_lrc(find_lrc(media).read_text(encoding="utf-8"))
+    assert lrclib.save_for_song(media, res[1]).suffix == ".txt"
+    find_lrc(media).write_text("[00:02.00]a mano", encoding="utf-8")
+    lrclib.save_for_song(media, res[0])
+    lrclib.save_for_song(media, res[0])
+    assert (tmp_path / "A - Volare.lrc.old").read_text(encoding="utf-8") == "[00:02.00]a mano"
+    assert (tmp_path / "A - Volare.lrc.old2").exists()
+    from karaoke.ui.lyrics_dialog import LyricsSearchDialog
+    d = LyricsSearchDialog("volare", search_fn=lambda q: res)
+    qtbot.addWidget(d)
+    d.run_search()
+    qtbot.waitUntil(lambda: d.tree.topLevelItemCount() == 2, timeout=3000)
+    assert d.chosen().id == 2 and "Cantare" in d.preview.toPlainText()
+
+
+def test_manager_passes_format_and_height(qtbot, lib):
+    a = lib.wish_add("Uno", "X", "https://youtu.be/1")[0]
+    lib.wish_set(a, fmt="mp3", height=1440)
+    d = FakeDownloader()
+    m = DownloadManager(lib, d)
+    with qtbot.waitSignal(m.finished_all, timeout=5000):
+        m.enqueue([a])
+    assert d.last == ("mp3", 1440)
+
+
+def test_download_finds_file_with_brackets_in_name(monkeypatch, tmp_path):
+    import yt_dlp
+    from karaoke.downloads.ytdlp_backend import YtDlpDownloader
+    base = "Queen - Song [Karaoke]"
+
+    class Fake:
+        def __init__(self, opts): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def download(self, urls): (tmp_path / f"{base}.mp4").write_bytes(b"x")
+
+    monkeypatch.setattr(yt_dlp, "YoutubeDL", Fake)
+    got = YtDlpDownloader().download("u", tmp_path, base, lambda *a: None, lambda: False)
+    assert got.name == f"{base}.mp4"
+
+
+def make_tab(qtbot, lib, downloader=None):
+    from karaoke.ui.downloads_tab import DownloadsTab
+    d = downloader or FakeDownloader()
+    t = DownloadsTab(lib, d, DownloadManager(lib, d), Settings(), None)
+    qtbot.addWidget(t)
+    return t
+
+
+class TwoKinds(FakeDownloader):
+    def search(self, query, limit=8):
+        kar = SearchResult("Modugno - Volare (Karaoke Version)", 215, "Basi", "https://youtu.be/karaoke1")
+        orig = SearchResult("Domenico Modugno - Volare (Official Video)", 200, "Modugno", "https://youtu.be/original1")
+        return [kar] if query.endswith(" karaoke") else [orig, kar]
+
+
+def test_one_search_gives_karaoke_and_originals(qtbot, lib):
+    t = make_tab(qtbot, lib, TwoKinds())
+    t.query.setText("volare")
+    t.query.returnPressed.emit()  # Invio
+    qtbot.waitUntil(lambda: t.results.count() == 1, timeout=5000)
+    assert "Karaoke" in t.results.itemWidget(t.results.item(0)).result.title
+    t.show_combo.setCurrentIndex(1)  # dagli originali spariscono le basi karaoke
+    assert [t.results.itemWidget(t.results.item(i)).result.url for i in range(t.results.count())] == \
+        ["https://youtu.be/original1"]
+    t.add_link("https://youtu.be/zzz12345")  # un link: solo quel video, senza scelta
+    qtbot.waitUntil(lambda: t.results.count() == 1 and t.show_combo.isHidden(), timeout=5000)
+
+
+def test_download_asks_names_and_original_gets_lyrics(qtbot, lib, monkeypatch):
+    from karaoke.lyrics import lrclib
+    from karaoke.ui.downloads_tab import ConfirmDialog, guess_names
+
+    assert guess_names("Modugno - Volare (Karaoke Version)") == ("Modugno", "Volare")
+    assert guess_names("Architects – Whiplash [Official Music Video]") == ("Architects", "Whiplash")
+    assert guess_names("Modugno - Volare | Sing King") == ("Modugno", "Volare")
+
+    asked = []
+    monkeypatch.setattr(ConfirmDialog, "exec",
+                        lambda dlg: asked.append((dlg.artist.text(), dlg.title.text())) or QDialog.Accepted)
+    monkeypatch.setattr(lrclib, "search", lambda q: [
+        lrclib.LrcResult(1, "Volare", "Altro", "", 1, "[00:01.00]no", ""),
+        lrclib.LrcResult(2, "Volare", "Domenico Modugno", "", 1, "[00:01.00]Volare", "")])
+    d = TwoKinds()
+    t = make_tab(qtbot, lib, d)
+    t.query.setText("volare")
+    t.search()
+    qtbot.waitUntil(lambda: t.results.count() == 1, timeout=5000)
+    t.show_combo.setCurrentIndex(1)
+    t.results.itemWidget(t.results.item(0)).video_btn.click()
+    assert asked == [("Domenico Modugno", "Volare")] and lib.wish_list()[0].height == 1080
+    qtbot.waitUntil(lambda: "testo trovato" in t.msg.text(), timeout=5000)
+    song = lib.search()[0]
+    assert lib.media_path(song).with_suffix(".lrc").read_text(encoding="utf-8") == "[00:01.00]Volare"
+    assert t.downloads.count() == 1 and t.downloads.itemWidget(t.downloads.item(0)).state.text() == "pronto"
+
+
+def test_failed_download_can_be_retried_or_removed(qtbot, lib):
+    a = lib.wish_add("Rotto", "X", "https://youtu.be/bad")[0]
+    lib.wish_add("Vecchio titolo senza video", "X")  # residuo della vecchia lista: nascosto, non cancellato
+    d = FakeDownloader()
+    d.fail["https://youtu.be/bad"] = "Il video non è più disponibile."
+    t = make_tab(qtbot, lib, d)
+    with qtbot.waitSignal(t.manager.finished_all, timeout=5000):
+        t.retry(a)
+    qtbot.waitUntil(lambda: "Riprova" in t.downloads.itemWidget(t.downloads.item(0)).buttons)
+    assert t.downloads.count() == 1
+    t.downloads.itemWidget(t.downloads.item(0)).buttons["Togli"].click()
+    assert t.downloads.count() == 0 and len(lib.wish_list()) == 1
+
+
+def test_video_format_caps_height():
+    from karaoke.downloads.ytdlp_backend import video_format
+    assert "height<=1080" in video_format(1080) and "height" not in video_format(0)

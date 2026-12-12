@@ -1,0 +1,15 @@
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+os.environ["KARAOKE_CONFIG_DIR"] = str(Path(__file__).parent / ".cfg")
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+
+
+@pytest.fixture(autouse=True)
+def no_online_covers(monkeypatch):
+    """Nei test nessuna copertina si cerca su internet."""
+    monkeypatch.setattr("karaoke.library.covers._get", lambda url: b"{}")

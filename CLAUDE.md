@@ -1,0 +1,177 @@
+# Karaoke in famiglia (Windows, Python + PySide6)
+
+Specifica completa: `docs/progetto-karaoke.md`. Si lavora una fase alla volta; ogni fase deve funzionare prima della successiva.
+
+## Comandi
+
+```powershell
+.\.venv\Scripts\python -m karaoke [file]      # avvio
+.\.venv\Scripts\python -m pytest              # test
+.\.venv\Scripts\python tools\make_samples.py  # brani di prova in samples\ (serve FFmpeg)
+```
+
+## Stato del lavoro
+
+**Fase 1 — completata** (11 dicembre 2026): console, finestra karaoke, MP4/MKV/WEBM e audio+LRC con testo a tempo,
+microfono (modo USB e modo mixer), ritardo testo per PC. `vendor\libmpv-2.dll` presente
+(build zhongfly/mpv-winbuild 2026-12-11, x86_64, non in git). Verificata a mano dall'utente.
+
+**Fase 2 — completata e provata a mano dall'utente** (aggiungi in coda e play funzionano; corretti bug di coda e Play).
+Prova automatica con mpv vero (uscita nulla): import dei campioni, coda di 3 brani (LRC, CDG, CDG da ZIP) in sequenza.
+
+Fatto nella fase 2:
+- `library/db.py`: `Library` (SQLite in `<libreria>/karaoke.db`, file in `<libreria>/songs/<Artista - Titolo>/`,
+  percorsi relativi = libreria portatile). Ricerca, filtri (artista, genere, lingua, preferiti), modifica, rimozione
+  (cancella solo cartelle dentro la libreria), `rescan()` che ricostruisce l'indice da `meta.json` (all'avvio dell'app).
+  Coda nella stessa base dati: aggiungi, togli, svuota, sposta, riordina, `queue_pop`; ogni voce ha cantante e `tone`.
+- `importer/importer.py`: importa file, cartelle (ricorsivo) e ZIP **copiando** (originali intatti), in un thread.
+  Abbina `.lrc`/`.cdg` allo stesso nome. Doppioni = stesso artista+titolo normalizzati (segnalati, non copiati).
+  ZIP: solo file multimediali/LRC/CDG, niente percorsi con `..`, assoluti o unità; limiti 4 GB / 2000 file.
+  Mai eseguibili. Nomi `Artista - Titolo` (anche `01 - ` iniziale); altrimenti titolo = nome file.
+  TXT UltraStar, ASS, KAR/MID vengono ignorati (fasi future).
+- `player/cdg.py`: decoder CD+G (palette, preset, bordo, tile normale/XOR, scroll). `ui/cdg_view.py` lo mostra a
+  proporzioni corrette. Un `.mp3/.wav/...` con `.cdg` accanto è di tipo CDG (`lyrics/media.py`).
+- Console: ricerca, filtri, lista libreria (doppio clic = in coda), importa file/cartella o trascina sulla finestra,
+  coda riordinabile (trascinando o con Su/Giù), cantante per brano, «Salta / Avanti», avanzamento automatico a fine
+  brano, cartello con cantante e titolo tra un brano e l'altro (3 s). Il canto parte con «Salta / Avanti».
+- Impostazioni: `library_dir` (vuoto = `~/Karaoke`).
+
+**Fase 3 — completata nel codice, 84 test passano** (11 dicembre 2026; non ancora provata a mano).
+- Scheda «Da scaricare» (`ui/downloads_tab.py`): aggiungi titolo/artista/link, importa CSV/TXT (anche export Exportify di Spotify),
+  lista di Natale iniziale modificabile, doppioni segnalati (già in lista / già in libreria), «Cerca su YouTube» con scelta
+  (nome, durata, canale), «Scarica selezionati», Pausa/Riprendi, Annulla, Riprova, «Aggiorna downloader» (pip -U yt-dlp).
+  Stati: da scaricare / in coda / in corso / pronto / errore. Un link YouTube incollato nella ricerca + Invio va in lista.
+- `downloads/ytdlp_backend.py` (yt-dlp 2026.12.6 + FFmpeg + Deno 2.9.9 via pip, errori tradotti in italiano),
+  `jobs/download_manager.py` (un brano alla volta, thread, mai bloccante, errori non fermano la coda; all'avvio le voci
+  interrotte tornano «da scaricare»), tabella `wishlist` in `karaoke.db`.
+- `sites/sites.py` + `ui/site_browser.py`: Karaoke Version e SongService predefiniti, «Aggiungi sito» (nome, indirizzo,
+  ricerca con `{titolo}`; salvati in config). Browser interno Qt WebEngine **senza profilo su disco** (nessuna password o
+  cookie salvati; si accede e si paga sul sito). I download del sito entrano in libreria solo se video/audio/LRC/CDG/ZIP; il resto è rifiutato.
+- Verificato: ricerca YouTube reale (yt-dlp+Deno). NON provati: download reale da YouTube, browser interno sui siti veri
+  (login/pagamento/pulsante download), «Aggiorna downloader». Gli indirizzi di ricerca dei siti sono stati letti dai loro moduli
+  il 11/12/2026 e possono cambiare (si correggono con «Aggiungi sito»); Karaoke Version mostra una verifica anti-bot a curl.
+
+**Fase 4 — completata nel codice, 92 test passano** (11 dicembre 2026; provata a mano dall'utente).
+- «Cerca testo…» (LRCLIB, `lyrics/lrclib.py`, `ui/lyrics_dialog.py`): salva `.lrc` se ha i tempi, altrimenti `.txt`.
+  Un `.lrc` di LRCLIB con i tempi è già pronto: la riga si riempie a parole in modo uniforme.
+- «Sincronizza testo…» (`jobs/processing.py`, in background): solo per testi SENZA tempi (`.txt`): WhisperX (`lyrics/whisper_backend.py`)
+  sente le parole sul brano intero e `lyrics/align.py` le abbina al testo -> `.lrc` a parole. Se esiste un `.lrc.orig` (residuo del vecchio
+  flusso) lo ripristina. Motore AI facoltativo: `tools\install_ai.py` (sceglie PyTorch 2.8 cu128 / cu126 / CPU in `separation/hardware.py`).
+- **RIMOSSA la separazione base/voce** (audio-separator): la base risultava rovinata (decisione dell'utente, 11/12/2026, per alleggerire l'app).
+  Non reintrodurla senza chiedere. Alternative discusse e NON fatte: servizio online a pagamento con chiave API; abbassare solo la voce
+  (richiederebbe comunque gli stem separati). Il brano DArkSide dell'utente è stato riportato all'originale.
+- Causa del testo che «non andava avanti»: l'abbinamento WhisperX su brani interi con ritornelli ripetuti ammassava le righe finali in pochi
+  secondi. Con i tempi di LRCLIB non succede; per i testi senza tempi i tempi vanno controllati (editor dei tempi: fase 5).
+- Finestra karaoke: **due righe a schermo** (pagina 2k, 2k+1); restano finché finiscono entrambe e poi cambiano insieme (`CursorState.top/bottom`).
+
+**Fase 4 — completata nel codice, 92 test passano** (11 dicembre 2026; non ancora provata a mano nell'interfaccia).
+- «Cerca testo…» (LRCLIB, `lyrics/lrclib.py`, `ui/lyrics_dialog.py`): salva `.lrc` se ha i tempi, altrimenti `.txt`.
+- «Prepara karaoke…» (`jobs/processing.py`, un lavoro alla volta in background): voce e/o testo.
+  Voce: `separation/separator.py` (audio-separator, modello Roformer, FLAC); l'originale va in `originale/`, la base prende il suo
+  posto (`Library.set_media`), la voce guida in `voce/`. Solo brani audio (video/CDG sono già karaoke).
+  Testo: `lyrics/whisper_backend.py` (WhisperX, tempi per parola sulla voce) + `lyrics/align.py` (abbina il testo noto alle parole
+  sentite con difflib, interpola i buchi) -> `.lrc` a parole; il vecchio `.lrc` resta come `.lrc.orig`.
+- Hardware (`separation/hardware.py`, `tools/install_ai.py`): sceglie PyTorch 2.8 cu128 (NVIDIA recente, driver >= 570), cu126
+  (NVIDIA vecchia come la GTX 970, o driver vecchio) o CPU. Il motore AI è facoltativo (`pip install -e ".[ai]"` non basta: usare
+  `tools\install_ai.py`); senza, l'app funziona e «Prepara karaoke» spiega cosa fare. WhisperX: modello medium se VRAM >= 6 GB, altrimenti
+  small, int8 su schede vecchie, ripiego su CPU se la scheda fallisce (la separazione NON ha ancora il ripiego).
+- Provato con modelli veri su questo PC (RTX 5070 Ti): clip di 75 s separata e sincronizzata in 84 s (modelli compresi), `.lrc` plausibile ma con
+  qualche tratto compresso dove le parole non sono state sentite (WhisperX sul canto non è perfetto: serve l'editor dei tempi, fase 5).
+  NON provato: GTX 970, CPU, AMD/Intel, uso dal pulsante nell'interfaccia, brano intero. Modelli scaricati al primo uso in `<libreria>/_models`.
+
+- Microfono (`audio/effects.py`): taglio sotto 100 Hz, **noise gate** (cursore 0-100, 0 = spento; impostazione `mic_gate`) e **anti-ritorno**
+  (`mic_feedback`): trova fischi persistenti e li spegne con filtri stretti (max 6). NON è un vero cancellatore d'eco (servirebbe il segnale
+  della musica come riferimento): contro l'eco dalle casse aiutano anche microfono lontano dalle casse e volume mic più basso. Non provato con microfono vero.
+
+Decisioni:
+- La coda si svuota man mano che i brani partono (nessuna cronologia: arriverà dopo).
+- Modo USB: microfono dal PC (sounddevice, WASAPI condiviso). Modo mixer: solo musica; uscita musica = dispositivi di mpv.
+- Ritardo testo (ms, anche negativo) applicato al tempo del lettore; vale anche per il CDG.
+- Versioni fissate (verificate su PyPI il 11/12/2026): yt-dlp[default] 2026.12.6, deno 2.9.9, PySide6 6.12.1, python-mpv 1.0.8, sounddevice 0.5.6,
+  pedalboard 0.9.26, numpy 2.5.5, pytest 9.2.0, pytest-qt 4.5.0.
+- python-mpv 1.0.8: le proprietà di runtime si leggono con `getattr(mpv, "time_pos")`, non con `mpv["time-pos"]`.
+  mpv parte con `load_scripts=no` e `ytdl=no`. In pytest `faulthandler` è spento (eccezioni SEH interne e innocue).
+- Questo PC ha una RTX 5070 Ti; la GTX 970 (CUDA 12.6, PyTorch <= 2.14) è nel PC sotto la TV: conta dalla fase 4.
+
+Da fare / aperto:
+- Provare a mano la fase 2 con CDG veri (lo schermo 300x216 e i colori sono testati solo con file sintetici).
+- Nessuna durata brano nella libreria (verrà con la fase 3, per i risultati di ricerca).
+- Genere e lingua si inseriscono a mano («Modifica…»); non c'è riconoscimento automatico.
+- Lingua/genere si perdono se si cambia il nome della cartella del brano a mano; `meta.json` li conserva se si copia tutta la libreria.
+- Domanda aperta: il mixer ha un'uscita USB o solo analogica? Modalità WASAPI esclusiva/ASIO non ancora tentate.
+
+**Fase 5 — completata nel codice, da provare a mano** (11 dicembre 2026; 107 test passano; NON provata a mano).
+- Tonalità e velocità: `MpvPlayer.set_pitch/set_speed` (rubberband `pitch-scale`, velocità con correzione tonalità; verificato con libmpv vera, uscita nulla).
+  In coda ogni brano ha la sua tonalità (casella «Tonalità del brano selezionato», `Library.queue_set_tone`), applicata quando parte; scheda Audio:
+  «Tonalità» e «Velocità» del brano in corso (a ogni nuovo brano tornano a tonalità della coda e 100 %).
+- Editor dei tempi («Editor tempi…», `ui/timing_editor.py`, `lyrics/editor_model.py`): ascolti, «Segna adesso» per la riga selezionata, sposta tutto o da una riga in poi,
+  modifica/elimina righe, salva `.lrc` a parole (copia unica `.lrc.bak` dell'originale). Solo per brani che hanno già un `.lrc`.
+- **Grafica rifatta** (`ui/theme.py`, 6 temi: Notte, Chiaro, Natale, Neon, Oceano, Tramonto; scelta in alto a destra, salvata in `theme`, colora anche il testo karaoke):
+  due schede «Cantare» (libreria + coda) e «Scaricare» (tutta la scheda download di prima); barra di riproduzione sempre visibile in basso;
+  azioni sul brano nei menu «Importa» e «Brano selezionato»; audio, dispositivi e attività nella finestra «Impostazioni». Gli attributi dei widget sono rimasti gli stessi.
+  L'exe in `dist\` è stato ricostruito con la nuova grafica (si avvia, 10 s senza errori).
+- Non fatti (nella specifica originale): voce guida regolabile (cade con la separazione), volume uniforme tra brani, sfondi a tema.
+
+**Ritocchi dopo la fase 5** (11 dicembre 2026; 111 test; non provati a mano):
+- Video con `.lrc`: mpv parte con `sub_auto=no` (niente sottotitoli automatici); il testo è disegnato da noi a due righe con riempimento
+  a parole in una finestra trasparente sopra il video (`LyricsOverlay` in `ui/karaoke_window.py`, segue la finestra karaoke).
+- Download da YouTube: prima di scaricare si sceglie Video (MP4) o Solo audio (MP3); per il video la qualità (`DownloadOptionsDialog`,
+  `quality_choices`: mai sotto 1080p, se il video non li ha mostra quelle disponibili). Scelta salvata nella voce (`wishlist.fmt/height`).
+- «Scaricare»: Formato (MP4/MP3) e Qualità sempre visibili accanto a «Scarica selezionati» (qualità lette dal video scelto); colonne ordinabili (clic = ordina, altro clic = inverte); Invio conferma nella scelta del risultato YouTube.
+- «Finestra karaoke» apre/chiude la finestra; acceso con il colore del tema quando è aperta.
+- Testo sui video al centro dello schermo. «Scaricare»: colonna «Aggiunto» (data, ordina per tempo), apertura in ordine A-Z.
+- Grafica (v4, `ui/delegates.py`): righe brano e coda disegnate a mano (titolo grande, artista sotto, badge LRC/CDG/Video, numero in cerchio, cantante), barra di riproduzione con pulsante Play rotondo e tempo; schede a pillola, «card» arrotondate; pulsanti sobri (bordo sottile), primario = colore del tema.
+- Sfondo: Impostazioni > Aspetto: immagine a scelta (`background`, `background_opacity` 0-100) disegnata da `ui/background.py` (`BackgroundRoot`); con lo sfondo i pannelli diventano semitrasparenti. Settimo tema «Liquid Glass» (`Theme.glass`: superfici di vetro bianche trasparenti su sfondo sfumato; niente sfocatura vera).
+
+**Nuove funzioni** (11 dicembre 2026; 118 test; NON provate a mano):
+- Duetti e cori: nel `.lrc` un prefisso `M:`/`F:`/`D:` (o `v1:`/`v2:`/`v3:`) sulla riga dà un colore a ogni cantante (`Line.voice`, blu/rosa/verde);
+  l'editor tempi lo conserva. Impostazione `duet_auto`: senza prefissi alterna voce 1/2 riga per riga.
+- Sfondi animati nella finestra karaoke (`ui/lyrics_bg.py`, impostazione `lyrics_bg`: classico, aurora, note che salgono, onde, immagine; `lyrics_bg_image`), scelta in Impostazioni > Aspetto.
+- Coda da cellulare (`web/guest_server.py`, `ui/guest_dialog.py`, `ui/qr_widget.py`; dipendenza `qrcode==8.2`): pulsante «Coda da cellulare» nel pannello coda.
+  Server http (stdlib) acceso SOLO a richiesta, porta 8765+, codice casuale `k` nell'indirizzo/QR obbligatorio; gli ospiti possono solo cercare e aggiungere in coda
+  (nome max 30 caratteri, 1 aggiunta ogni 2 s per telefono, coda max 100). Windows chiede il permesso di rete la prima volta. Non provato con un telefono vero.
+- Modo serata (`ui/party_window.py`, pulsante «Serata» nella barra): schermo intero con chi canta, prossimo, coda e QR; «Pausa serata» ferma il brano e impedisce
+  l'avanzamento automatico finché non si riprende; Esc o «Esci» chiude.
+
+**Grafica v5** (11 dicembre 2026; 118 test): scheda «Cantare» rifatta in stile KaraFun/Singa: ricerca grande a pillola, filtri a «chip»,
+libreria a **copertine colorate** (`TileDelegate`, pulsante «Elenco/Copertine» per tornare alla lista), scheda grande **«In scena»** (`ui/now_card.py`:
+chi canta, brano, poi) sopra la coda compatta. Modo serata: aggiunto il pulsante «Finestra karaoke». Anche «Scaricare» è rifatta: campi grandi a pillola, lista con stati colorati a sinistra, a destra riepilogo («Da scaricare», contatori) e schede «Scarica» / «Trova online».
+
+**Marchio** (11 dicembre 2026): niente emoji nella grafica (icone disegnate in `ui/icons.py`). Logo e icona in `ui/branding.py`: microfono con onde su badge
+viola-rosa; le onde pulsano mentre suona la musica. `installer/karaoke.ico` si rigenera con `write_ico` (usato da `karaoke.spec`).
+Il tema (e lo sfondo) ora si salvano davvero: `app.py` passava la console senza `config_path`.
+
+**Solo portable** (12/12: l'installer Inno Setup è stato abbandonato ed eliminato). `installer\build.ps1` costruisce
+`karaoke final\KaraokeFamiglia\` e lo `.zip` nella stessa cartella (senza `dati\`). Con `portable.txt` impostazioni e libreria stanno in `dati\` accanto all'exe (`config.portable_dir`).
+«Sincronizza testo…» non è disponibile nell'exe (PyTorch/WhisperX esclusi). Ricostruire solo su richiesta.
+
+## Prossime fasi
+4. Prova sulla GTX 970 (CUDA 12.6) e su un PC senza GPU.
+5. Chiudere la fase 5: provare a mano, provare la portable.
+
+**Revisione del codice e correzioni** (12 dicembre 2026; 120 test; non provate a mano):
+- Download: nomi con `[ ]` ora trovati; l'app installata porta con sé `ffmpeg`, `ffprobe`, `deno` in `_internal\bin` (lo spec li copia dal PC che costruisce e si ferma se mancano).
+  «Aggiorna downloader» è nascosto nell'exe (non c'è pip): per aggiornare yt-dlp si ricostruisce.
+- Play sul cartello fa partire subito il brano annunciato; in «Pausa serata» il brano aspetta.
+- Editor tempi: legge anche `.lrc` non UTF-8, chiede se salvare prima di chiudere. «Cerca testo…» tiene una copia del testo sostituito (`.old`, `.old2`…).
+- Tolti `DownloadOptionsDialog` e `Library.set_media` (non usati). `.gitignore` esclude `build/`, `dist/`, `release/`.
+- «Download» (12/12): tolto il riquadro «Scarica»; comandi sotto la lista. Formato e qualità si chiedono in una finestra (`DownloadOptionsDialog`) dopo la scelta del video. Exe/installer non ancora ricostruiti.
+- Volumi musica/microfono e «Muto» nella barra in basso e nel modo serata (`ui/volume_controls.py`), allineati con Impostazioni > Audio.
+- «Brani»: tolti i filtri artista/genere/lingua (resta «Preferiti»). Muto = icona del microfono (rosso barrato). `app.py` imposta l'AppUserModelID per l'icona nella barra di Windows.
+- Azioni sul brano: clic destro sulla libreria (tolto il pulsante «Brano selezionato»).
+- Copertine (`library/covers.py`, `jobs/covers.py`): ricerca iTunes (IT), `cover.jpg` nella cartella del brano; automatica solo per i brani nuovi, «Importa > Cerca copertine mancanti», clic destro «Cambia copertina…» (`ui/cover_dialog.py`: proposte iTunes + Deezer, da file, togli). Tessere quadrate. Non mostrate in vista elenco e in «In scena».
+- **Scheda «Download» rifatta** (12/12): niente più lista visibile, CSV/TXT, Lista di Natale né Spotify. Una ricerca (o link) fa due ricerche YouTube; tendina «Mostra» sopra i risultati (Versione karaoke / Originale); «Video»/«MP3» → conferma artista e titolo → scarica (video fino a 1080p). Per gli originali il testo si cerca da solo su LRCLIB. Sotto, «In scaricamento» (Annulla/Riprova/Togli); la tabella `wishlist` resta come coda interna. Eliminati `wishlist_io.py`, `spotify.py` e i loro test; dove sopra si parla di lista, CSV/TXT, Lista di Natale o Spotify è storia.
+- Tolti dalla coda il campo «Chi canta?» e il pulsante «In coda»: si aggiunge con doppio clic o Invio sul brano; il nome del cantante arriva solo dal cellulare.
+
+## Ripartire da un clone (PC nuovo)
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python -m pip install -e ".[dev]" PyInstaller==6.22.3
+```
+
+- `vendor\libmpv-2.dll` non è in git: scaricare il pacchetto `mpv-dev-x86_64` da github.com/zhongfly/mpv-winbuild/releases
+  (oppure copiarlo da `KaraokeFamiglia\_internal\` di una portable).
+- FFmpeg (`ffmpeg`, `ffprobe`) deve essere nel PATH: `winget install Gyan.FFmpeg`.
+- Motore AI facoltativo: `.\.venv\Scripts\python tools\install_ai.py`.
+- Brani, impostazioni e la portable (`karaoke final\`) non sono in git.
