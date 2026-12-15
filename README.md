@@ -12,7 +12,7 @@ Karaoke program for Windows: your own song library, timed lyrics on a second win
 
 Windows 10 or 11, 64-bit.
 
-1. Go to the [Releases page](https://github.com/GuZe96/karaoke-famiglia/releases/latest) and download `Soprano-portable.zip`.
+1. Go to the [Releases page](https://github.com/GuZe96/soprano/releases/latest) and download `Soprano-portable.zip`.
 2. Extract it to a folder where you can write files (not in `Program Files`).
 3. Open `Soprano.exe`.
 
@@ -35,6 +35,7 @@ Soprano checks for a new version when it starts and then every 5 minutes. If the
 - Double-click a song to add it to the queue. Or type its label code (for example `B3`) in the search box and press Enter.
 - Right-click a song for more actions: **Find lyrics…** (from LRCLIB), **Timing editor…**, **Edit details…**, **Change cover…**, **Remove from library**.
 - Each song in the queue can have its own key. Select it in the queue to change its key in semitones.
+- When you add lyrics, Soprano syncs the words by itself in the background. For songs you already have: right click, **Sync lyrics…**
 - To fix the timing of the lyrics, open **Timing editor…**: play the song and press **Mark now** when the selected line starts.
 
 ### Karaoke window
@@ -82,14 +83,15 @@ The internet is used only for:
 - GitHub: updates and the programs downloaded on the first start.
 - YouTube and the sites you choose.
 - LRCLIB: lyrics.
+- Hugging Face: the word timing model (about 200 MB, only the first time it is needed).
 - iTunes and Deezer: album covers.
 
 The phone queue works only on your own local Wi-Fi.
 
 ## Known limits
 
-- Lyrics from LRCLIB usually have a time only for each line. Inside a line, the highlight moves at an even pace.
-- Sync lyrics… (lyrics without times, synced with AI) is not in the portable version.
+- Lyrics from LRCLIB usually have a time only for each line. Soprano listens to the song and finds the time of every word, but only where the voice stands out from the music. With screamed vocals, very loud backing or lyrics in non-Latin scripts, the highlight still moves at an even pace inside the line.
+- Lyrics with no timing at all can't be synced in the portable version.
 - Windows only.
 
 ## For developers
@@ -97,8 +99,8 @@ The phone queue works only on your own local Wi-Fi.
 From PowerShell:
 
 ```powershell
-git clone https://github.com/GuZe96/karaoke-famiglia.git
-cd karaoke-famiglia
+git clone https://github.com/GuZe96/soprano.git
+cd soprano
 py -3.12 -m venv .venv
 .\.venv\Scripts\python -m pip install -e ".[dev]" PyInstaller==6.22.3
 .\.venv\Scripts\python -m karaoke
@@ -116,6 +118,8 @@ installer\build.ps1
 
 GPL-3.0-or-later, see the [LICENSE](LICENSE) file. The program includes pedalboard, which is under GPLv3, so the whole program is released under the GPL.
 
+The word timing model, [mms-300m-1130-forced-aligner](https://huggingface.co/onnx-community/mms-300m-1130-forced-aligner-ONNX), is not part of the program and is licensed for non-commercial use (CC-BY-NC-4.0).
+
 Third-party components:
 
 - Qt / PySide6 (LGPL/GPL): [qt.io](https://www.qt.io/qt-for-python)
@@ -125,6 +129,7 @@ Third-party components:
 - yt-dlp (Unlicense): [github.com/yt-dlp/yt-dlp](https://github.com/yt-dlp/yt-dlp)
 - python-mpv: [github.com/jaseg/python-mpv](https://github.com/jaseg/python-mpv)
 - sounddevice: [python-sounddevice.readthedocs.io](https://python-sounddevice.readthedocs.io)
+- onnxruntime (MIT): [onnxruntime.ai](https://onnxruntime.ai)
 - numpy: [numpy.org](https://numpy.org)
 - qrcode: [github.com/lincolnloop/python-qrcode](https://github.com/lincolnloop/python-qrcode)
 - pedalboard (GPLv3): [github.com/spotify/pedalboard](https://github.com/spotify/pedalboard)

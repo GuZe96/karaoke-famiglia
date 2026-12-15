@@ -18,6 +18,7 @@ dependencies = [
     "yt-dlp[default]==2026.12.6",
     "qrcode==8.2",
     "deno==2.9.9",
+    "onnxruntime==1.32.0",
 ]
 
 [project.optional-dependencies]

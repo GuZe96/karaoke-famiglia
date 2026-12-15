@@ -244,7 +244,13 @@ EN: dict[str, str] = {
     "Errore inatteso: {}": "Unexpected error: {}",
     "Brano non trovato.": "Song not found.",
     "ripristinato il testo originale con i tempi (non serve altro)": "original timed lyrics restored (nothing else to do)",
-    "il testo ha già i tempi, non serve sincronizzare": "the lyrics already have timing, no sync needed",
+    "il testo ha già i tempi parola per parola": "the lyrics already have word timing",
+    "la voce non si distingue abbastanza dalla musica, restano i tempi di riga":
+        "the voice can't be told apart from the music well enough, line timing stays",
+    "il testo è stato cambiato nel frattempo, lo lascio com'è": "the lyrics were changed in the meantime, left as they are",
+    "{} righe su {} ora vanno parola per parola": "{} lines out of {} now follow the voice word by word",
+    "Scarico il modello per i tempi delle parole: {}% (solo la prima volta)":
+        "Downloading the word timing model: {}% (only the first time)",
     "Manca il testo: usa prima «Cerca testo…».": "No lyrics: use “Find lyrics…” first.",
     "Il testo è vuoto.": "The lyrics are empty.",
     "Sincronizzo il testo parola per parola…": "Syncing the lyrics word by word…",

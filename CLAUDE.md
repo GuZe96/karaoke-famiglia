@@ -182,8 +182,12 @@ Dove le note sopra la contraddicono, vale questa parte.
   `librerie-1` (pre-release, così non conta come versione) in `dati\bin` o `%LOCALAPPDATA%\Soprano\bin`. Si preparano con `tools\make_deps.py`.
 - **Aggiornamento automatico** (`updates.py`, solo exe): controllo all'avvio e ogni 5 minuti sull'ultima release; serve l'asset `Soprano-portable.zip`.
   Scarica e prepara in `_aggiornamento\`, poi chiede il riavvio (mai mentre qualcuno canta).
-- **Testi**: fra i risultati di LRCLIB si sceglie quello con la durata più vicina al brano. I tempi restano di riga: l'avanzamento dentro la riga è
-  uniforme. Allineamento parola per parola ancora da fare (proposto: allineatore CTC in ONNX, senza PyTorch; da approvare).
+- **Testi**: fra i risultati di LRCLIB si sceglie quello con la durata più vicina al brano. 
+- **Tempi parola per parola** (1.2.0, `lyrics/aligner.py`, `word_timing.py`, `ctc.py`): modello MMS in ONNX (197 MB, CC-BY-NC, scaricato da Hugging
+  Face la prima volta in `bin\allineatore.onnx`), solo processore, 20-25 s a brano, nessuna separazione voce/base. Parte da solo quando si salva un testo
+  con i tempi di riga e da «Sincronizza testo…». Una riga cambia solo se è riconosciuta bene (`MIN_SCORE`), un brano solo se lo è almeno 1 riga su 4
+  (`MIN_GOOD`). Misurato su parlato montato con musica: errore mediano da 0,4-0,5 s a 0,05 s. Sui brani dell'utente (metal, k-pop) passa solo
+  DArkSide (17 righe su 52). Per gli altri servirebbe isolare la voce solo per l'analisi: da chiedere all'utente.
 - **Pubblicare una versione**: alzare `__version__`, `installer\build.ps1`, release `vX.Y.Z` con `release\Soprano-portable.zip`.
 - Licenza GPL-3.0-or-later, obbligata da pedalboard (GPLv3). README in inglese (`README.md`) e italiano (`README.it.md`).
 

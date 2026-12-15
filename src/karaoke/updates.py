@@ -23,7 +23,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 
 from karaoke import __version__, deps
 
-REPO = "GuZe96/karaoke-famiglia"
+REPO = "GuZe96/soprano"
 ASSET = "Soprano-portable.zip"
 EVERY_MS = 5 * 60 * 1000
 FLAG = "--apply-update"

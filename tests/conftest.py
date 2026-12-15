@@ -17,6 +17,12 @@ def italian(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_model(monkeypatch):
+    """Nei test il modello per i tempi delle parole non si scarica."""
+    monkeypatch.setattr("karaoke.lyrics.aligner.Aligner.retime", lambda self, media, text, step, stopped: (text, 0, 1))
+
+
+@pytest.fixture(autouse=True)
 def no_online_covers(monkeypatch):
     """Nei test nessuna copertina si cerca su internet."""
     monkeypatch.setattr("karaoke.library.covers._get", lambda url: b"{}")

@@ -13,7 +13,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO, TAG = "GuZe96/karaoke-famiglia", "librerie-1"
+REPO, TAG = "GuZe96/soprano", "librerie-1"
 OUT = ROOT / "release" / TAG
 
 

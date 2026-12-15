@@ -499,6 +499,7 @@ class Console(QMainWindow):
         self.downloads = DownloadsTab(self.library, self.downloader, self.manager, self.settings, self._config_path)
         self.downloads.log.connect(self.say)
         self.downloads.library_changed.connect(self._library_changed)
+        self.downloads.lyrics_saved.connect(self.processing.prepare)
         return tabs
 
     # ------------------------------------------------------------------ dispositivi
@@ -1001,6 +1002,8 @@ class Console(QMainWindow):
                 return
             self.say(tr("Testo salvato ({}).", dest.name) if r.has_sync else
                      tr("Salvato solo il testo senza tempi ({}): serve la sincronizzazione per usarlo.", dest.name))
+            if r.has_sync:
+                self.processing.prepare(s.id)  # da tempi di riga a tempi di parola
 
     def edit_selected(self) -> None:
         s = self.selected_song()
@@ -1281,7 +1284,8 @@ class Console(QMainWindow):
             self._worker.wait(5000)
         self.manager.pause()
         self.manager.wait(8000)
-        self.processing.wait(0.1)
+        self.processing.stop()
+        self.processing.wait(3)
         if self.mic is not None:
             self.mic.stop()
         self.karaoke.close()

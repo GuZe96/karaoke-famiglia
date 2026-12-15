@@ -1,4 +1,5 @@
-"""Sincronizzazione del testo in background (WhisperX), per i testi senza tempi.
+"""Sincronizzazione del testo in background: parola per parola per i testi con i soli tempi di riga (aligner.py), con
+WhisperX per i testi senza tempi.
 
 Un lavoro alla volta. Funziona a passi e ogni errore è un messaggio leggibile: non blocca mai l'app.
 """
@@ -12,9 +13,12 @@ from PySide6.QtCore import QObject, Signal
 
 from karaoke.i18n import tr
 from karaoke.downloads.ytdlp_backend import DownloadError
+from karaoke.deps import Stopped
 from karaoke.library.db import Library
+from karaoke.lyrics import lrclib
 from karaoke.lyrics.align import match_lyrics, to_enhanced_lrc
-from karaoke.lyrics.media import find_lrc
+from karaoke.lyrics.aligner import Aligner, only_line_times
+from karaoke.lyrics.media import find_lrc, read_text_guess
 
 _TAGS = re.compile(r"\[[^\]]*\]|<[^>]*>")
 
@@ -37,9 +41,10 @@ class ProcessingManager(QObject):
     finished = Signal(int, bool, str)  # id brano, riuscito, messaggio
     changed = Signal()  # la libreria è cambiata
 
-    def __init__(self, library: Library, recognizer):
+    def __init__(self, library: Library, recognizer, aligner=None):
         super().__init__()
-        self.library, self.recognizer = library, recognizer
+        self.library, self.recognizer, self.aligner = library, recognizer, aligner or Aligner()
+        self._stop = False
         self._lock = threading.Lock()
         self._thread: threading.Thread | None = None
         self._queue: list[int] = []
@@ -47,6 +52,9 @@ class ProcessingManager(QObject):
     @property
     def busy(self) -> bool:
         return self._thread is not None and self._thread.is_alive()
+
+    def stop(self) -> None:
+        self._stop = True
 
     def wait(self, timeout: float | None = None) -> None:
         t = self._thread
@@ -63,12 +71,14 @@ class ProcessingManager(QObject):
     def _loop(self) -> None:
         while True:
             with self._lock:
-                if not self._queue:
+                if not self._queue or self._stop:
                     return
                 sid = self._queue.pop(0)
             try:
                 msg = self.run_one(sid)
                 self.finished.emit(sid, True, msg)
+            except Stopped:
+                return
             except DownloadError as e:
                 self.finished.emit(sid, False, str(e))
             except Exception as e:  # mai fermare l'app
@@ -88,10 +98,9 @@ class ProcessingManager(QObject):
             shutil.copy2(orig, media.with_suffix(".lrc"))
             return tr("ripristinato il testo originale con i tempi (non serve altro)")
         if lrc is not None:
-            return tr("il testo ha già i tempi, non serve sincronizzare")
+            return self._retime(song, media, lrc)
         if not txt.exists():
             raise DownloadError(tr("Manca il testo: usa prima «Cerca testo…»."))
-        from karaoke.lyrics.media import read_text_guess
         lines = lyric_lines(read_text_guess(txt))
         if not lines:
             raise DownloadError(tr("Il testo è vuoto."))
@@ -103,3 +112,17 @@ class ProcessingManager(QObject):
             raise DownloadError(tr("Non sono riuscito ad allineare il testo: controlla che sia quello giusto."))
         media.with_suffix(".lrc").write_text(to_enhanced_lrc(timed), encoding="utf-8")
         return tr("testo sincronizzato")
+
+    def _retime(self, song, media, lrc) -> str:
+        text = read_text_guess(lrc)
+        if not only_line_times(text):
+            return tr("il testo ha già i tempi parola per parola")
+        self.event.emit(tr("Sincronizzazione: {}", song.label))
+        new, good, total = self.aligner.retime(media, text, lambda t: self.step.emit(song.id, t), lambda: self._stop)
+        if not good:
+            return tr("la voce non si distingue abbastanza dalla musica, restano i tempi di riga")
+        if read_text_guess(lrc) != text:
+            return tr("il testo è stato cambiato nel frattempo, lo lascio com'è")
+        lrclib.keep_copy(lrc)
+        lrc.write_text(new, encoding="utf-8")
+        return tr("{} righe su {} ora vanno parola per parola", good, total)

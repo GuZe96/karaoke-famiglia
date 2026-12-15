@@ -12,7 +12,7 @@ Programma di karaoke per Windows: una libreria di brani tua, testo a tempo su un
 
 Windows 10 o 11, a 64 bit.
 
-1. Vai alla pagina [Releases](https://github.com/GuZe96/karaoke-famiglia/releases/latest) e scarica `Soprano-portable.zip`.
+1. Vai alla pagina [Releases](https://github.com/GuZe96/soprano/releases/latest) e scarica `Soprano-portable.zip`.
 2. Estrailo in una cartella dove si possono scrivere file (non in `Programmi`).
 3. Apri `Soprano.exe`.
 
@@ -35,6 +35,7 @@ Soprano controlla se c'è una versione nuova all'avvio e poi ogni 5 minuti. Se c
 - Doppio clic su un brano per metterlo in coda. Oppure scrivi il suo codice di etichetta (per esempio `B3`) nella ricerca e premi Invio.
 - Clic destro su un brano per altre azioni: **Cerca testo…** (da LRCLIB), **Editor tempi…**, **Modifica dati…**, **Cambia copertina…**, **Rimuovi dalla libreria**.
 - Ogni brano in coda può avere la sua tonalità. Selezionalo in coda per cambiarne la tonalità in semitoni.
+- Quando aggiungi un testo, Soprano ne sincronizza da solo le parole in background. Per i brani che hai già: clic destro, **Sincronizza testo…**
 - Per correggere i tempi del testo apri **Editor tempi…**: fai partire il brano e premi **Segna adesso** quando la riga selezionata inizia.
 
 ### Finestra karaoke
@@ -82,14 +83,15 @@ Internet si usa solo per:
 - GitHub: aggiornamenti e programmi scaricati al primo avvio.
 - YouTube e i siti che scegli.
 - LRCLIB: testi.
+- Hugging Face: il modello per i tempi delle parole (circa 200 MB, solo la prima volta che serve).
 - iTunes e Deezer: copertine dei brani.
 
 La coda dal cellulare funziona solo sul tuo Wi-Fi locale.
 
 ## Limiti noti
 
-- I testi presi da LRCLIB hanno di solito solo il tempo di ogni riga. Dentro la riga, l'avanzamento è uniforme.
-- «Sincronizza testo…» (testi senza tempi, sincronizzati con l'AI) non è nella versione portable.
+- I testi presi da LRCLIB hanno di solito solo il tempo di ogni riga. Soprano ascolta il brano e trova il tempo di ogni parola, ma solo dove la voce si distingue bene dalla musica. Con voci urlate, basi molto forti o testi in alfabeti non latini l'avanzamento dentro la riga resta uniforme.
+- I testi senza nessun tempo non si possono sincronizzare nella versione portable.
 - Solo Windows.
 
 ## Per sviluppatori
@@ -97,8 +99,8 @@ La coda dal cellulare funziona solo sul tuo Wi-Fi locale.
 Da PowerShell:
 
 ```powershell
-git clone https://github.com/GuZe96/karaoke-famiglia.git
-cd karaoke-famiglia
+git clone https://github.com/GuZe96/soprano.git
+cd soprano
 py -3.12 -m venv .venv
 .\.venv\Scripts\python -m pip install -e ".[dev]" PyInstaller==6.22.3
 .\.venv\Scripts\python -m karaoke
@@ -116,6 +118,8 @@ installer\build.ps1
 
 GPL-3.0-or-later, vedi il file [LICENSE](LICENSE). Il programma include pedalboard, che è GPLv3, quindi l'intero programma è distribuito con la GPL.
 
+Il modello per i tempi delle parole, [mms-300m-1130-forced-aligner](https://huggingface.co/onnx-community/mms-300m-1130-forced-aligner-ONNX), non fa parte del programma e ha una licenza per uso non commerciale (CC-BY-NC-4.0).
+
 Componenti di terzi:
 
 - Qt / PySide6 (LGPL/GPL): [qt.io](https://www.qt.io/qt-for-python)
@@ -125,6 +129,7 @@ Componenti di terzi:
 - yt-dlp (Unlicense): [github.com/yt-dlp/yt-dlp](https://github.com/yt-dlp/yt-dlp)
 - python-mpv: [github.com/jaseg/python-mpv](https://github.com/jaseg/python-mpv)
 - sounddevice: [python-sounddevice.readthedocs.io](https://python-sounddevice.readthedocs.io)
+- onnxruntime (MIT): [onnxruntime.ai](https://onnxruntime.ai)
 - numpy: [numpy.org](https://numpy.org)
 - qrcode: [github.com/lincolnloop/python-qrcode](https://github.com/lincolnloop/python-qrcode)
 - pedalboard (GPLv3): [github.com/spotify/pedalboard](https://github.com/spotify/pedalboard)

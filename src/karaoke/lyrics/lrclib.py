@@ -89,14 +89,19 @@ def fits(result: LrcResult, seconds: float) -> bool:
     return seconds <= 0 or not result.duration or abs(result.duration - seconds) <= MAX_GAP
 
 
+def keep_copy(dest: Path) -> None:
+    """Prima di riscrivere un testo, che può essere stato corretto a mano, ne resta una copia (.old, .old2, …)."""
+    n, old = 1, dest.with_name(dest.name + ".old")
+    while old.exists():
+        n += 1
+        old = dest.with_name(f"{dest.name}.old{n}")
+    shutil.copy2(dest, old)
+
+
 def save_for_song(media_path: Path, result: LrcResult) -> Path:
     """Scrive accanto al brano: `.lrc` se ha i tempi, altrimenti `.txt` (da sincronizzare più avanti)."""
     dest = media_path.with_suffix(".lrc" if result.has_sync else ".txt")
-    if dest.exists():  # può essere stato corretto a mano: resta una copia (.old, .old2, …)
-        n, old = 1, dest.with_name(dest.name + ".old")
-        while old.exists():
-            n += 1
-            old = dest.with_name(f"{dest.name}.old{n}")
-        shutil.copy2(dest, old)
+    if dest.exists():
+        keep_copy(dest)
     dest.write_text(result.synced if result.has_sync else result.plain, encoding="utf-8")
     return dest

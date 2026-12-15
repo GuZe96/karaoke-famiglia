@@ -204,6 +204,7 @@ class DownloadRow(QWidget):
 class DownloadsTab(QWidget):
     log = Signal(str)
     library_changed = Signal()
+    lyrics_saved = Signal(int)  # id del brano: ha un testo con i tempi di riga
 
     def __init__(self, library: Library, downloader: Downloader, manager: DownloadManager, settings,
                  config_path=None, parent=None):
@@ -405,6 +406,8 @@ class DownloadsTab(QWidget):
                             "«Cerca testo…».", song.label) if synced else
                          tr("{}: testo senza tempi, serve «Sincronizza testo…».", song.label))
                 self.library_changed.emit()
+                if synced:
+                    self.lyrics_saved.emit(song.id)
         self._run(work, done)
 
     def refresh(self) -> None:

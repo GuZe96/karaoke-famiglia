@@ -106,3 +106,40 @@ def test_hardware_picks_right_pytorch():
     assert "torch==2.8.0" in args and args[-1].endswith("/cu126")
     assert "torchvision==0.23.0" not in torch_install_args(Hardware())
     assert torch_install_args(Hardware())[-1].endswith("/cpu")
+
+
+class FakeAligner:
+    def __init__(self, good=1, during=lambda: None):
+        self.good, self.during, self.calls = good, during, 0
+
+    def retime(self, media, text, step, stopped):
+        self.calls += 1
+        self.during()
+        return "[00:01.00]<00:01.00>Volare<00:02.50>\n", self.good, 2
+
+
+def run(qtbot, lib, song, aligner):
+    m = ProcessingManager(lib, FakeRecognizer([]), aligner)
+    with qtbot.waitSignal(m.finished, timeout=5000) as sig:
+        m.prepare(song.id)
+    return sig.args
+
+
+def test_line_timed_lyrics_get_word_times_and_a_copy(qtbot, lib):
+    s = make_song(lib, with_txt=False)
+    lrc = lib.root / s.folder / "A - Volare.lrc"
+    lrc.write_text("[00:01.00]Volare\n[00:05.00]Cantare", encoding="utf-8")
+    al = FakeAligner()
+    _, ok, msg = run(qtbot, lib, s, al)
+    assert ok and "1 righe su 2" in msg and "<00:01.00>" in lrc.read_text(encoding="utf-8")
+    assert "Cantare" in (lrc.parent / "A - Volare.lrc.old").read_text(encoding="utf-8")
+    assert "già" in run(qtbot, lib, s, al)[2] and al.calls == 1  # fatto: non si ripete
+
+
+def test_lyrics_stay_when_voice_is_unclear_or_file_changed(qtbot, lib):
+    s = make_song(lib, with_txt=False)
+    lrc = lib.root / s.folder / "A - Volare.lrc"
+    lrc.write_text("[00:01.00]Volare", encoding="utf-8")
+    assert run(qtbot, lib, s, FakeAligner(good=0))[1] and lrc.read_text(encoding="utf-8") == "[00:01.00]Volare"
+    run(qtbot, lib, s, FakeAligner(during=lambda: lrc.write_text("[00:09.00]corretto a mano", encoding="utf-8")))
+    assert lrc.read_text(encoding="utf-8") == "[00:09.00]corretto a mano"
