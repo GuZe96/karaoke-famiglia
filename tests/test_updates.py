@@ -21,10 +21,24 @@ def zipped(files: dict[str, str]) -> bytes:
     return buf.getvalue()
 
 
+class Page(io.BytesIO):
+    """Risposta finta: rispetta Range, e se `cut` è impostato la rete cade dopo tanti byte."""
+
+    def __init__(self, data, start, cut):
+        super().__init__(data[start:][:cut])
+        self.status = 206 if start else 200
+        self.headers = {"Content-Length": str(len(data) - start)}
+
+
 @pytest.fixture
 def web(monkeypatch):
-    pages = {}
-    monkeypatch.setattr(deps.urllib.request, "urlopen", lambda req, timeout=0: io.BytesIO(pages[req.full_url]))
+    pages = {"asked": [], "cut": None}
+
+    def urlopen(req, timeout=0):
+        start = int((req.get_header("Range") or "bytes=0-")[6:-1])
+        pages["asked"].append(start)
+        return Page(pages[req.full_url], start, pages["cut"])
+    monkeypatch.setattr(deps.urllib.request, "urlopen", urlopen)
     return pages
 
 
@@ -171,3 +185,26 @@ def test_ready_version_survives_a_failed_newer_download_and_failure_is_reported(
     monkeypatch.setattr(updates, "replace_files", broken)
     updates.apply([str(tmp_path), "1"])
     assert opened and updates.take_failure(tmp_path) == "file occupato" and updates.take_failure(tmp_path) == ""
+
+
+def test_interrupted_download_resumes_where_it_stopped(web, tmp_path):
+    data = zipped({f"Soprano/{updates.EXE}": "nuovo", "Soprano/_internal/a": "1" * 5000})
+    web["https://x/p.zip"], web["cut"] = data, 100
+    found = updates.find_update(release("v99.0", data))
+    with pytest.raises(deps.DepsError):
+        updates.prepare(tmp_path, *found)
+    updates.cleanup(tmp_path)  # chiudere e riaprire il programma non butta via il pezzo già scaricato
+    web["cut"] = None
+    updates.prepare(tmp_path, *found)
+    assert web["asked"] == [0, 100] and updates.ready_version(tmp_path) == "99.0"
+    assert [p.name for p in tmp_path.iterdir()] == ["_aggiornamento"]
+
+
+def test_corrupted_partial_file_is_thrown_away(web, tmp_path):
+    web["https://x/a"] = b"0123456789"
+    good = hashlib.sha256(b"0123456789").hexdigest()
+    (tmp_path / "a.part").write_bytes(b"XXX")
+    with pytest.raises(deps.DepsError):
+        deps.download("https://x/a", tmp_path / "a", good, lambda n: None, lambda: False)
+    deps.download("https://x/a", tmp_path / "a", good, lambda n: None, lambda: False)
+    assert (tmp_path / "a").read_bytes() == b"0123456789"

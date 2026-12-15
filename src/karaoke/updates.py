@@ -27,6 +27,7 @@ REPO = "GuZe96/karaoke-famiglia"
 ASSET = "Soprano-portable.zip"
 EVERY_MS = 5 * 60 * 1000
 FLAG = "--apply-update"
+PART = "_scarico-"
 EXE, LIBS, FAILED = "Soprano.exe", "_internal", "errore-aggiornamento.txt"
 
 
@@ -73,9 +74,12 @@ def ready_version(app: Path) -> str:
 
 def prepare(app: Path, version: str, url: str, sha256: str, stopped=lambda: False) -> None:
     folder = staging(app).with_suffix(".tmp")  # una versione già pronta resta usabile finché questa non è completa
-    shutil.rmtree(folder, ignore_errors=True)
-    archive = folder / ASSET
+    archive = app / f"{PART}{version}.zip"  # fuori dalla cartella: se la rete cade si riprende da dove era arrivato
+    for old in app.glob(PART + "*"):
+        if not old.name.startswith(archive.name):
+            old.unlink(missing_ok=True)
     deps.download(url, archive, sha256, lambda _n: None, stopped)
+    shutil.rmtree(folder, ignore_errors=True)
     with zipfile.ZipFile(archive) as z:
         z.extractall(folder)
     archive.unlink()
@@ -180,6 +184,9 @@ def cleanup(app: Path) -> None:
         except OSError:
             pass
     shutil.rmtree(staging(app).with_suffix(".tmp"), ignore_errors=True)
+    for old in app.glob(PART + "*"):
+        if parse_version(old.name.removeprefix(PART).partition(".zip")[0]) <= parse_version(__version__):
+            old.unlink(missing_ok=True)
     if not ready_version(app):
         shutil.rmtree(staging(app), ignore_errors=True)
 
