@@ -1,6 +1,7 @@
 """Riconoscimento del tipo di file e ricerca di testo (LRC) o grafica (CDG) abbinati."""
 from __future__ import annotations
 
+import subprocess
 from enum import Enum
 from pathlib import Path
 
@@ -39,6 +40,20 @@ def classify(path: str | Path) -> MediaKind | None:
     if ext in AUDIO_EXT:
         return MediaKind.CDG if find_cdg(p) else MediaKind.AUDIO
     return None
+
+
+def duration(path: str | Path) -> float:
+    """Durata in secondi letta con ffprobe (0 se non si riesce)."""
+    from karaoke import deps
+    exe = deps.tool("ffprobe")
+    if not exe:
+        return 0.0
+    try:
+        r = subprocess.run([exe, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],
+                           capture_output=True, text=True, timeout=30, creationflags=subprocess.CREATE_NO_WINDOW)
+        return float(r.stdout.strip())
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return 0.0
 
 
 def read_text_guess(path: Path) -> str:

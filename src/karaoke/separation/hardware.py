@@ -7,6 +7,8 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 
+from karaoke.i18n import tr
+
 CU128 = "https://download.pytorch.org/whl/cu128"  # NVIDIA recenti (anche RTX 50), driver >= 570
 CU126 = "https://download.pytorch.org/whl/cu126"  # NVIDIA vecchie (Maxwell/Pascal, es. GTX 970) o driver meno recenti
 CPU = "https://download.pytorch.org/whl/cpu"
@@ -79,6 +81,6 @@ def ai_status() -> tuple[bool, str]:
     """(pronto, messaggio) — l'app parte comunque anche senza il motore AI."""
     missing = [m for m in ("torch", "whisperx") if importlib.util.find_spec(m) is None]
     if missing:
-        return False, ("Il motore AI non è installato su questo PC (mancano: " + ", ".join(missing) +
-                       "). Esegui:  .\\.venv\\Scripts\\python tools\\install_ai.py")
+        return False, tr("Il motore AI non è installato su questo PC (mancano: {}). "
+                         "Esegui:  .\\.venv\\Scripts\\python tools\\install_ai.py", ", ".join(missing))
     return True, ""

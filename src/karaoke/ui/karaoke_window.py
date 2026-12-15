@@ -7,10 +7,12 @@ from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication, QKeyEvent
 from PySide6.QtWidgets import QStackedLayout, QWidget
 
+from karaoke.i18n import tr
 from karaoke.lyrics.lrc import EMPTY, LyricsCursor, alternate_voices, parse_lrc
 from karaoke.lyrics.media import MediaKind, classify, find_cdg, find_lrc, read_text_guess
 from karaoke.player.base import Player
 from karaoke.player.cdg import CdgDecoder
+from karaoke.ui.branding import NAME
 from karaoke.ui.cdg_view import CdgView
 from karaoke.ui.lyrics_view import LyricsView
 
@@ -44,7 +46,7 @@ class KaraokeWindow(QWidget):
 
     def __init__(self, player: Player, delay_ms: int = 0, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Karaoke")
+        self.setWindowTitle(NAME)
         self.resize(1280, 720)
         self.player = player
         self.delay_ms = delay_ms
@@ -64,7 +66,7 @@ class KaraokeWindow(QWidget):
         self._stack.addWidget(self.cdg_view)
         self.cdg: CdgDecoder | None = None
         self.overlay = LyricsOverlay(self)
-        self.lyrics_view.set_message("Scegli un brano dalla console")
+        self.lyrics_view.set_message(tr("Scegli un brano dalla console"))
 
         self._timer = QTimer(self)
         self._timer.setInterval(TICK_MS)
@@ -76,7 +78,7 @@ class KaraokeWindow(QWidget):
         path = Path(path)
         kind = classify(path)
         if kind is None or not path.is_file():
-            self.lyrics_view.set_message(f"File non supportato o mancante:\n{path.name}")
+            self.lyrics_view.set_message(tr("File non supportato o mancante:\n{}", path.name))
             self._stack.setCurrentWidget(self.lyrics_view)
             return False
         self.kind = kind
@@ -100,7 +102,7 @@ class KaraokeWindow(QWidget):
             lyrics = parse_lrc(read_text_guess(lrc)) if lrc else parse_lrc("")
             self.cursor = LyricsCursor(self._voices(lyrics))
             self.overlay.hide()
-            self.lyrics_view.set_message("" if lyrics else "Testo non trovato (manca il file .lrc)")
+            self.lyrics_view.set_message("" if lyrics else tr("Testo non trovato (manca il file .lrc)"))
             self._stack.setCurrentWidget(self.lyrics_view)
             self.player.load(str(path), video=False)
         self.media_changed.emit(path.name)
@@ -155,6 +157,11 @@ class KaraokeWindow(QWidget):
         if self.overlay.isVisible():
             self.overlay.follow()
 
+    def closeEvent(self, ev) -> None:
+        # La X deve solo nascondere: se la finestra viene distrutta, mpv muore con lei.
+        ev.ignore()
+        self.hide()
+
     def hideEvent(self, ev) -> None:
         self.overlay.hide()
         super().hideEvent(ev)
@@ -170,6 +177,10 @@ class KaraokeWindow(QWidget):
     def set_theme(self, t) -> None:
         self.lyrics_view.set_theme(t)
         self.overlay.view.set_theme(t)
+
+    def set_case(self, case: str) -> None:
+        self.lyrics_view.set_case(case)
+        self.overlay.view.set_case(case)
 
     def toggle_visible(self) -> None:
         if self.isVisible():

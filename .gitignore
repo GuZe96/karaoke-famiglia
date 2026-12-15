@@ -9,3 +9,5 @@ build/
 dist/
 release/
 karaoke final/
+docs/bozzetti/
+.vdd_checkpoints/

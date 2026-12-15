@@ -10,6 +10,7 @@ import threading
 
 from PySide6.QtCore import QObject, Signal
 
+from karaoke.i18n import tr
 from karaoke.downloads.ytdlp_backend import DownloadError
 from karaoke.library.db import Library
 from karaoke.lyrics.align import match_lyrics, to_enhanced_lrc
@@ -71,13 +72,13 @@ class ProcessingManager(QObject):
             except DownloadError as e:
                 self.finished.emit(sid, False, str(e))
             except Exception as e:  # mai fermare l'app
-                self.finished.emit(sid, False, f"Errore inatteso: {e}")
+                self.finished.emit(sid, False, tr("Errore inatteso: {}", e))
             self.changed.emit()
 
     def run_one(self, song_id: int) -> str:
         song = self.library.get(song_id)
         if song is None:
-            raise DownloadError("Brano non trovato.")
+            raise DownloadError(tr("Brano non trovato."))
         return f"{song.label}: {self._sync(song)}."
 
     def _sync(self, song) -> str:
@@ -85,20 +86,20 @@ class ProcessingManager(QObject):
         lrc, orig, txt = find_lrc(media), media.with_suffix(".lrc.orig"), media.with_suffix(".txt")
         if orig.exists():  # un tentativo precedente ha lasciato il testo originale con i tempi: ripristinalo
             shutil.copy2(orig, media.with_suffix(".lrc"))
-            return "ripristinato il testo originale con i tempi (non serve altro)"
+            return tr("ripristinato il testo originale con i tempi (non serve altro)")
         if lrc is not None:
-            return "il testo ha già i tempi, non serve sincronizzare"
+            return tr("il testo ha già i tempi, non serve sincronizzare")
         if not txt.exists():
-            raise DownloadError("Manca il testo: usa prima «Cerca testo…».")
+            raise DownloadError(tr("Manca il testo: usa prima «Cerca testo…»."))
         from karaoke.lyrics.media import read_text_guess
         lines = lyric_lines(read_text_guess(txt))
         if not lines:
-            raise DownloadError("Il testo è vuoto.")
-        self.step.emit(song.id, "Sincronizzo il testo parola per parola…")
-        self.event.emit(f"Sincronizzazione: {song.label}")
+            raise DownloadError(tr("Il testo è vuoto."))
+        self.step.emit(song.id, tr("Sincronizzo il testo parola per parola…"))
+        self.event.emit(tr("Sincronizzazione: {}", song.label))
         heard = self.recognizer.words(media, song.language[:2].lower() if song.language else None)
         timed = match_lyrics(lines, heard)
         if not any(timed):
-            raise DownloadError("Non sono riuscito ad allineare il testo: controlla che sia quello giusto.")
+            raise DownloadError(tr("Non sono riuscito ad allineare il testo: controlla che sia quello giusto."))
         media.with_suffix(".lrc").write_text(to_enhanced_lrc(timed), encoding="utf-8")
-        return "testo sincronizzato"
+        return tr("testo sincronizzato")

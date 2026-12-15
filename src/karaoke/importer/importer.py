@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Callable
 
+from karaoke.i18n import tr
 from karaoke.library.db import SONGS_DIR, Library, make_key
 from karaoke.lyrics.media import AUDIO_EXT, COMPANION_EXT, MEDIA_EXT, VIDEO_EXT
 
@@ -25,13 +26,13 @@ class ImportReport:
     errors: list[str] = field(default_factory=list)
 
     def summary(self) -> str:
-        parts = [f"{len(self.imported)} importati"]
+        parts = [tr("{} importati", len(self.imported))]
         if self.duplicates:
-            parts.append(f"{len(self.duplicates)} già presenti")
+            parts.append(tr("{} già presenti", len(self.duplicates)))
         if self.skipped:
-            parts.append(f"{len(self.skipped)} ignorati")
+            parts.append(tr("{} ignorati", len(self.skipped)))
         if self.errors:
-            parts.append(f"{len(self.errors)} errori")
+            parts.append(tr("{} errori", len(self.errors)))
         return ", ".join(parts)
 
 
@@ -58,7 +59,7 @@ def safe_extract_zip(zip_path: Path, dest: Path) -> list[str]:
     with zipfile.ZipFile(zip_path) as z:
         infos = [i for i in z.infolist() if not i.is_dir()]
         if len(infos) > MAX_ZIP_FILES or sum(i.file_size for i in infos) > MAX_ZIP_BYTES:
-            raise ValueError("ZIP troppo grande")
+            raise ValueError(tr("ZIP troppo grande"))
         for i in infos:
             parts = PurePosixPath(i.filename.replace("\\", "/")).parts
             ext = PurePosixPath(i.filename).suffix.lower()
@@ -80,7 +81,7 @@ def _collect(path: Path, tmp: Path, report: ImportReport) -> list[Path]:
     elif path.is_file():
         files = [path]
     else:
-        report.errors.append(f"{path}: non trovato")
+        report.errors.append(tr("{}: non trovato", path))
         return []
     out: list[Path] = []
     for f in files:

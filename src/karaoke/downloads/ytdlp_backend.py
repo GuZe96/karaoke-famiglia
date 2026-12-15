@@ -7,12 +7,14 @@ from __future__ import annotations
 
 import glob
 import re
-import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Protocol
+
+from karaoke import deps
+from karaoke.i18n import tr
 
 YT_URL = re.compile(r"^(https?://)?(www\.|m\.|music\.)?(youtube\.com|youtu\.be)/\S+$", re.I)
 
@@ -63,51 +65,36 @@ def friendly_error(exc: BaseException) -> str:
     rules = [
         (("unable to download webpage", "getaddrinfo", "network is unreachable", "timed out",
           "connection reset", "name or service", "failed to resolve", "urlopen error", "connection aborted"),
-         "Nessuna connessione a internet (o il sito non risponde)."),
+         tr("Nessuna connessione a internet (o il sito non risponde).")),
         (("video unavailable", "this video is not available", "no longer available", "has been removed",
-          "private video"), "Il video non è più disponibile."),
+          "private video"), tr("Il video non è più disponibile.")),
         (("sign in to confirm your age", "age-restricted", "confirm your age"),
-         "Il video richiede l'accesso per l'età: non si può scaricare."),
-        (("sign in to confirm", "not a bot"), "YouTube chiede un controllo: riprova più tardi."),
+         tr("Il video richiede l'accesso per l'età: non si può scaricare.")),
+        (("sign in to confirm", "not a bot"), tr("YouTube chiede un controllo: riprova più tardi.")),
         (("copyright", "blocked it on copyright", "not made this video available in your country"),
-         "Il video è bloccato (diritti o paese)."),
-        (("ffmpeg", "ffprobe"), "FFmpeg non trovato: serve per unire audio e video."),
+         tr("Il video è bloccato (diritti o paese).")),
+        (("ffmpeg", "ffprobe"), tr("FFmpeg non trovato: serve per unire audio e video.")),
         (("deno", "javascript runtime", "js runtime", "n challenge", "signature"),
-         "Motore JavaScript (Deno) mancante o downloader da aggiornare: usa «Aggiorna downloader»."),
-        (("unsupported url",), "Indirizzo non supportato."),
-        (("http error 403", "http error 429"), "Il sito ha rifiutato la richiesta: riprova più tardi."),
-        (("no space left", "errno 28"), "Spazio su disco esaurito."),
+         tr("Motore JavaScript (Deno) mancante o downloader da aggiornare: usa «Aggiorna downloader».")),
+        (("unsupported url",), tr("Indirizzo non supportato.")),
+        (("http error 403", "http error 429"), tr("Il sito ha rifiutato la richiesta: riprova più tardi.")),
+        (("no space left", "errno 28"), tr("Spazio su disco esaurito.")),
     ]
     for keys, msg in rules:
         if any(k in t for k in keys):
             return msg
     first = str(exc).strip().splitlines()[0] if str(exc).strip() else exc.__class__.__name__
-    return f"Download non riuscito: {first[:160]}"
-
-
-def bundled(name: str) -> str | None:
-    """Programma incluso nell'exe (vedi installer/karaoke.spec)."""
-    if not getattr(sys, "frozen", False):
-        return None
-    p = Path(sys._MEIPASS) / "bin" / f"{name}.exe"
-    return str(p) if p.is_file() else None
+    return tr("Download non riuscito: {}", first[:160])
 
 
 def find_deno() -> str | None:
-    if found := bundled("deno"):
-        return found
-    found = shutil.which("deno")
-    if found:
+    if found := deps.tool("deno"):
         return found
     try:
         import deno
         return deno.find_deno_bin()
     except Exception:
         return None
-
-
-def find_ffmpeg() -> str | None:
-    return bundled("ffmpeg") or shutil.which("ffmpeg")
 
 
 class YtDlpDownloader:
@@ -117,7 +104,7 @@ class YtDlpDownloader:
                 "retries": 3, "ignoreerrors": False, **extra}
         if deno:
             opts["js_runtimes"] = {"deno": {"path": deno}}
-        ff = find_ffmpeg()
+        ff = deps.tool("ffmpeg")
         if ff:
             opts["ffmpeg_location"] = str(Path(ff).parent)
         return opts
@@ -158,9 +145,9 @@ class YtDlpDownloader:
                 total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
                 frac = (d.get("downloaded_bytes") or 0) / total if total else 0.0
                 eta = d.get("eta")
-                progress(frac, f"{frac * 100:.0f}%" + (f", ancora {int(eta)} s" if eta is not None else ""))
+                progress(frac, f"{frac * 100:.0f}%" + (tr(", ancora {} s", int(eta)) if eta is not None else ""))
             elif d.get("status") == "finished":
-                progress(1.0, "elaborazione…")
+                progress(1.0, tr("elaborazione…"))
 
         common = dict(outtmpl=str(dest_dir / f"{base_name}.%(ext)s"), progress_hooks=[hook], continuedl=True)
         if fmt == "mp3":
@@ -179,7 +166,7 @@ class YtDlpDownloader:
             raise DownloadError(friendly_error(e)) from e
         files = sorted(p for p in dest_dir.glob(f"{glob.escape(base_name)}.*") if p.suffix not in (".part", ".ytdl"))
         if not files:
-            raise DownloadError("Download terminato ma il file non c'è.")
+            raise DownloadError(tr("Download terminato ma il file non c'è."))
         return files[0]
 
 
@@ -188,7 +175,7 @@ def update_downloader() -> str:
     r = subprocess.run([sys.executable, "-m", "pip", "install", "-U", "yt-dlp[default]"],
                        capture_output=True, text=True, timeout=300)
     if r.returncode != 0:
-        raise DownloadError("Aggiornamento non riuscito: " + (r.stderr.strip().splitlines() or ["?"])[-1])
+        raise DownloadError(tr("Aggiornamento non riuscito: {}", (r.stderr.strip().splitlines() or ["?"])[-1]))
     out = subprocess.run([sys.executable, "-c", "import yt_dlp;print(yt_dlp.version.__version__)"],
                          capture_output=True, text=True)
     return out.stdout.strip()

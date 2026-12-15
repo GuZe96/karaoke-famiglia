@@ -5,6 +5,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
+from karaoke.i18n import tr
 from karaoke.ui.background import BackgroundRoot
 from karaoke.ui.qr_widget import QrWidget
 
@@ -18,7 +19,7 @@ class PartyWindow(BackgroundRoot):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Serata")
+        self.setWindowTitle(tr("Serata"))
         root = QVBoxLayout(self)
         root.setContentsMargins(48, 36, 48, 28)
         root.setSpacing(18)
@@ -27,13 +28,13 @@ class PartyWindow(BackgroundRoot):
 
         left = QVBoxLayout()
         left.setSpacing(6)
-        self.now_cap = self._label("ORA CANTA", "partyCaption")
+        self.now_cap = self._label(tr("Sta cantando"), "partyCaption")
         self.now_singer = self._label("—", "partyBig")
         self.now_title = self._label("", "partyTitle")
-        self.next_cap = self._label("PROSSIMO", "partyCaption")
+        self.next_cap = self._label(tr("Il prossimo"), "partyCaption")
         self.next_singer = self._label("—", "partyNext")
         self.next_title = self._label("", "partyTitle")
-        self.later_cap = self._label("POI", "partyCaption")
+        self.later_cap = self._label(tr("Poi"), "partyCaption")
         self.later = self._label("", "partyLater")
         for w in (self.now_cap, self.now_singer, self.now_title):
             left.addWidget(w)
@@ -50,10 +51,10 @@ class PartyWindow(BackgroundRoot):
         right.addStretch(1)
         self.qr = QrWidget("")
         self.qr.setMinimumSize(260, 260)
-        self.qr_cap = self._label("Scansiona e scegli la tua canzone dal telefono", "partyCaption")
+        self.qr_cap = self._label(tr("Scansiona e scegli la tua canzone dal telefono"), "partyCaption")
         self.qr_cap.setAlignment(Qt.AlignCenter)
         self.qr_cap.setWordWrap(True)
-        self.phone_btn = QPushButton("Attiva la coda da cellulare")
+        self.phone_btn = QPushButton(tr("Attiva la coda da cellulare"))
         self.phone_btn.clicked.connect(self.phone_clicked)
         right.addWidget(self.qr, 3)
         right.addWidget(self.qr_cap)
@@ -63,13 +64,13 @@ class PartyWindow(BackgroundRoot):
         root.addLayout(body, 1)
 
         row = QHBoxLayout()
-        self.play_btn = QPushButton("Play / Pausa")
-        self.skip_btn = QPushButton("Avanti")
-        self.karaoke_btn = QPushButton("Finestra karaoke")
+        self.play_btn = QPushButton(tr("Play / Pausa"))
+        self.skip_btn = QPushButton(tr("Avanti"))
+        self.karaoke_btn = QPushButton(tr("Finestra karaoke"))
         self.karaoke_btn.setCheckable(True)
-        self.pause_btn = QPushButton("Pausa serata")
+        self.pause_btn = QPushButton(tr("Pausa serata"))
         self.pause_btn.setCheckable(True)
-        self.exit_btn = QPushButton("Esci dal modo serata")
+        self.exit_btn = QPushButton(tr("Esci dal modo serata"))
         for b in (self.play_btn, self.skip_btn, self.karaoke_btn, self.pause_btn):
             b.setMinimumHeight(48)
             row.addWidget(b)
@@ -99,7 +100,7 @@ class PartyWindow(BackgroundRoot):
         return lb
 
     def _pause_toggled(self, on: bool) -> None:
-        self.pause_btn.setText("Riprendi la serata" if on else "Pausa serata")
+        self.pause_btn.setText(tr("Riprendi la serata") if on else tr("Pausa serata"))
         self.pause_toggled.emit(on)
 
     def set_phone_url(self, url: str) -> None:
@@ -113,15 +114,15 @@ class PartyWindow(BackgroundRoot):
     def update_view(self, now: str, queue: list[tuple[str, str]]) -> None:
         """now: «Cantante: Brano» del brano in corso; queue: [(cantante, brano), ...]."""
         who, _, title = now.partition(": ")
-        self.now_singer.setText(who if title else (now or "Nessun brano"))
+        self.now_singer.setText(who if title else (now or tr("Nessun brano")))
         self.now_title.setText(title)
         if queue:
             singer, label = queue[0]
             self.next_singer.setText(singer or label)
             self.next_title.setText(label if singer else "")
         else:
-            self.next_singer.setText("Nessuno in coda")
-            self.next_title.setText("Aggiungi un brano!")
+            self.next_singer.setText(tr("Nessuno in coda"))
+            self.next_title.setText(tr("Aggiungi un brano!"))
         later = queue[1:6]
         self.later.setText("\n".join(f"{i}. {s + ': ' if s else ''}{t}" for i, (s, t) in enumerate(later, 2)) or "—")
 

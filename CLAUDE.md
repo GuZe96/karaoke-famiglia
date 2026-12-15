@@ -1,4 +1,6 @@
-# Karaoke in famiglia (Windows, Python + PySide6)
+# Soprano (Windows, Python + PySide6)
+
+Fino alla 1.0.0 si chiamava «Karaoke in famiglia». Il pacchetto Python si chiama ancora `karaoke`.
 
 Specifica completa: `docs/progetto-karaoke.md`. Si lavora una fase alla volta; ogni fase deve funzionare prima della successiva.
 
@@ -163,6 +165,28 @@ Il tema (e lo sfondo) ora si salvano davvero: `app.py` passava la console senza 
 - **Scheda «Download» rifatta** (12/12): niente più lista visibile, CSV/TXT, Lista di Natale né Spotify. Una ricerca (o link) fa due ricerche YouTube; tendina «Mostra» sopra i risultati (Versione karaoke / Originale); «Video»/«MP3» → conferma artista e titolo → scarica (video fino a 1080p). Per gli originali il testo si cerca da solo su LRCLIB. Sotto, «In scaricamento» (Annulla/Riprova/Togli); la tabella `wishlist` resta come coda interna. Eliminati `wishlist_io.py`, `spotify.py` e i loro test; dove sopra si parla di lista, CSV/TXT, Lista di Natale o Spotify è storia.
 - Tolti dalla coda il campo «Chi canta?» e il pulsante «In coda»: si aggiunge con doppio clic o Invio sul brano; il nome del cantante arriva solo dal cellulare.
 
+## Versione 1.1.0: Soprano (15 dicembre 2026)
+
+Dove le note sopra la contraddicono, vale questa parte.
+- **Nome**: Soprano (`ui/branding.py: NAME`), versione in `karaoke/__init__.py`. Impostazioni in `%APPDATA%\Soprano` (quelle di `KaraokeFamiglia` si
+  copiano una volta, `config.migrate_old_config`); la libreria resta `~/Karaoke`. Logo: la S è il filo di un microfono, disegnata in codice.
+- **Grafica juke-box** (scelta dell'utente; rifiutate le versioni «app scura con riquadri arrotondati»): Arial Black per i titoli, Arial per il resto.
+  `ui/theme.py` ha 4 colori del mobile (Rosso, Verde, Blu, Nero); i vecchi 7 temi non ci sono più. Libreria a etichette con codice
+  (`delegates.song_code`, dall'id del brano: scritto nella ricerca + Invio mette in coda); disco e coda a destra, visibili in tutte le schede.
+  Finestra karaoke: striscia di carta con due righe, cantante in alto, il prossimo in basso. `lyrics_case`: come nel testo / maiuscolo / minuscolo.
+- **Due lingue** (`i18n.py`): nel codice i testi sono in italiano dentro `tr(...)`, l'inglese sta in `EN`. Ogni testo nuovo va aggiunto lì
+  (`tests/test_i18n.py` lo controlla). Tasto IT/EN in alto, cambia dal vivo; al primo avvio vale la lingua di Windows.
+- **Chiusura della finestra karaoke**: la X nascondeva distruggendo la finestra nativa, e con lei moriva mpv. Ora `closeEvent` nasconde soltanto, e
+  `MpvPlayer._ensure` ricrea mpv se il core è morto.
+- **Programmi al primo avvio** (`deps.py`, `deps.json`, `ui/setup_dialog.py`): libmpv, FFmpeg e Deno non sono nell'exe; si scaricano dalla release
+  `librerie-1` (pre-release, così non conta come versione) in `dati\bin` o `%LOCALAPPDATA%\Soprano\bin`. Si preparano con `tools\make_deps.py`.
+- **Aggiornamento automatico** (`updates.py`, solo exe): controllo all'avvio e ogni 5 minuti sull'ultima release; serve l'asset `Soprano-portable.zip`.
+  Scarica e prepara in `_aggiornamento\`, poi chiede il riavvio (mai mentre qualcuno canta).
+- **Testi**: fra i risultati di LRCLIB si sceglie quello con la durata più vicina al brano. I tempi restano di riga: l'avanzamento dentro la riga è
+  uniforme. Allineamento parola per parola ancora da fare (proposto: allineatore CTC in ONNX, senza PyTorch; da approvare).
+- **Pubblicare una versione**: alzare `__version__`, `installer\build.ps1`, release `vX.Y.Z` con `release\Soprano-portable.zip`.
+- Licenza GPL-3.0-or-later, obbligata da pedalboard (GPLv3). README in inglese (`README.md`) e italiano (`README.it.md`).
+
 ## Ripartire da un clone (PC nuovo)
 
 ```powershell
@@ -171,7 +195,7 @@ py -3.12 -m venv .venv
 ```
 
 - `vendor\libmpv-2.dll` non è in git: scaricare il pacchetto `mpv-dev-x86_64` da github.com/zhongfly/mpv-winbuild/releases
-  (oppure copiarlo da `KaraokeFamiglia\_internal\` di una portable).
+  (oppure copiarlo da `dati\bin\` di una portable).
 - FFmpeg (`ffmpeg`, `ffprobe`) deve essere nel PATH: `winget install Gyan.FFmpeg`.
 - Motore AI facoltativo: `.\.venv\Scripts\python tools\install_ai.py`.
-- Brani, impostazioni e la portable (`karaoke final\`) non sono in git.
+- Brani, impostazioni e la portable (`release\`) non sono in git.

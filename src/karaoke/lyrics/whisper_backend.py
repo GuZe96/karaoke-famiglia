@@ -4,6 +4,7 @@ from __future__ import annotations
 import gc
 from pathlib import Path
 
+from karaoke.i18n import tr
 from karaoke.downloads.ytdlp_backend import DownloadError
 from karaoke.lyrics.align import TimedWord
 
@@ -67,10 +68,10 @@ class WhisperXBackend:
 def explain(e: BaseException) -> str:
     t = str(e).lower()
     if "out of memory" in t:
-        return "Memoria della scheda video esaurita."
+        return tr("Memoria della scheda video esaurita.")
     if any(k in t for k in ("getaddrinfo", "urlopen", "connection", "timed out")):
-        return "Impossibile scaricare il modello (nessuna connessione?)."
-    return f"Sincronizzazione non riuscita: {str(e).strip().splitlines()[0][:160] if str(e).strip() else e.__class__.__name__}"
+        return tr("Impossibile scaricare il modello (nessuna connessione?).")
+    return tr("Sincronizzazione non riuscita: {}", str(e).strip().splitlines()[0][:160] if str(e).strip() else e.__class__.__name__)
 
 
 def _free() -> None:

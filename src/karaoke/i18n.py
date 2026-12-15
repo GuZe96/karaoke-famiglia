@@ -1,0 +1,427 @@
+"""Italiano e inglese. Nel codice i testi sono in italiano dentro `tr(...)`; qui c'è la loro traduzione.
+
+`tr("Errore: {}", e)` traduce il modello e poi inserisce i valori. Un testo che manca da EN resta in italiano
+(tests/test_i18n.py controlla che non ne manchi nessuno).
+"""
+from __future__ import annotations
+
+LANGUAGES = {"it": "Italiano", "en": "English"}
+_lang = "it"
+
+
+def system_language() -> str:
+    from PySide6.QtCore import QLocale
+    return "it" if QLocale.system().language() == QLocale.Language.Italian else "en"
+
+
+def set_language(code: str) -> str:
+    """Vuoto o sconosciuto = lingua di Windows (inglese se non è l'italiano)."""
+    global _lang
+    _lang = code if code in LANGUAGES else system_language()
+    return _lang
+
+
+def language() -> str:
+    return _lang
+
+
+def tr(text: str, *args) -> str:
+    out = EN.get(text, text) if _lang == "en" else text
+    return out.format(*args) if args else out
+
+
+def retranslate(root) -> None:
+    """Traduce nella lingua attuale i testi fissi dei widget già aperti (quelli con valori si aggiornano da soli)."""
+    from PySide6.QtCore import QObject
+    from PySide6.QtWidgets import QComboBox, QLineEdit, QTabWidget
+    table = EN if _lang == "en" else {v: k for k, v in EN.items()}
+    for w in [root, *root.findChildren(QObject)]:
+        for get, put in (("text", "setText"), ("toolTip", "setToolTip"), ("placeholderText", "setPlaceholderText"),
+                         ("windowTitle", "setWindowTitle"), ("accessibleName", "setAccessibleName"),
+                         ("prefix", "setPrefix"), ("suffix", "setSuffix"), ("hint", "set_hint"),
+                         ("message", "set_message")):
+            if get == "text" and isinstance(w, QLineEdit):
+                continue  # quello che ha scritto l'utente non si tocca
+            if hasattr(w, get) and hasattr(w, put) and callable(getattr(w, get)):
+                new = table.get(getattr(w, get)())
+                if new is not None:
+                    getattr(w, put)(new)
+        if isinstance(w, QComboBox):
+            for i in range(w.count()):
+                w.setItemText(i, table.get(w.itemText(i), w.itemText(i)))
+        elif isinstance(w, QTabWidget):
+            for i in range(w.count()):
+                w.setTabText(i, table.get(w.tabText(i), w.tabText(i)))
+
+
+EN: dict[str, str] = {
+    # barra, schede, libreria
+    "Brani": "Songs",
+    "Trova online": "Find online",
+    "Impostazioni": "Settings",
+    "Avanti": "Next",
+    "Salta / Avanti": "Skip to the next song",
+    "Play / Pausa": "Play / Pause",
+    "Nessun brano": "No song",
+    "Finestra karaoke": "Karaoke window",
+    "Apri brano…": "Open song…",
+    "Serata": "Party",
+    "Schermo intero con chi canta, il prossimo e la coda": "Full screen with who is singing, who is next and the queue",
+    "Titolo, artista o codice": "Title, artist or code",
+    "Elenco": "List",
+    "Etichette": "Labels",
+    "Passa da etichette a elenco": "Switch between labels and list",
+    "Preferiti": "Favorites",
+    "Importa file…": "Import files…",
+    "Importa cartella…": "Import folder…",
+    "Cerca copertine mancanti": "Find missing covers",
+    "Preferito sì/no": "Favorite on/off",
+    "Modifica dati…": "Edit details…",
+    "Cerca testo…": "Find lyrics…",
+    "Sincronizza testo…": "Sync lyrics…",
+    "Editor tempi…": "Timing editor…",
+    "Cambia copertina…": "Change cover…",
+    "Rimuovi dalla libreria": "Remove from library",
+    "Importa": "Import",
+    "Doppio clic: in coda  ·  clic destro: altre azioni  ·  trascina qui i file":
+        "Double click: add to queue  ·  right click: more  ·  drop files here",
+    "In coda": "Queue",
+    "Dal cellulare": "From your phone",
+    "Gli ospiti scelgono i brani dal telefono (QR)": "Guests pick songs from their phone (QR code)",
+    "Togli": "Remove",
+    "Svuota": "Clear",
+    "Sposta su": "Move up",
+    "Sposta giù": "Move down",
+    "Tono ": "Key ",
+    "Tonalità del brano selezionato in coda": "Key of the song selected in the queue",
+    "Tonalità del brano selezionato in coda (semitoni)": "Key of the song selected in the queue (semitones)",
+    "Sta cantando": "Now singing",
+    "Tocca a": "Get ready",
+    "Il prossimo": "Up next",
+    "In attesa": "Waiting",
+    "Scegli un'etichetta e mettila in coda": "Pick a label and add it to the queue",
+    "Poi tocca a {} con {}": "Next up: {} with {}",
+    "Poi: {}": "Then: {}",
+    "In coda: {}": "Added to queue: {}",
+    "Scegli prima un brano nella libreria (un clic sul brano)": "Pick a song in the library first (one click)",
+    "Niente da suonare: scegli un brano e mettilo in coda": "Nothing to play: pick a song and add it to the queue",
+    "La coda è finita.\nAggiungi altri brani!": "The queue is empty.\nAdd more songs!",
+    "File mancante: {}": "Missing file: {}",
+    "File mancante.": "Missing file.",
+    "Scegli un brano": "Choose a song",
+    "Brano": "Song",
+    "Formato non supportato o file mancante.": "Unsupported format or missing file.",
+    "Brani karaoke ({});;Tutti i file (*)": "Karaoke songs ({});;All files (*)",
+    "Brani e archivi ({})": "Songs and archives ({})",
+    "Immagini ({})": "Images ({})",
+    "Errore: {}": "Error: {}",
+    # modifica e rimozione
+    "Modifica brano": "Edit song",
+    "Titolo": "Title",
+    "Artista": "Artist",
+    "Genere": "Genre",
+    "Lingua": "Language",
+    "Annulla": "Cancel",
+    "Modifica": "Edit",
+    "Titolo vuoto, oppure esiste già un brano uguale.": "Empty title, or the same song is already there.",
+    "Rimuovi": "Remove song",
+    "Tolgo «{}» dalla libreria e cancello la sua copia?\nIl file originale da cui l'hai importato non viene toccato.":
+        "Remove “{}” from the library and delete its copy?\nThe original file you imported is not touched.",
+    "Seleziona un brano della libreria.": "Select a song in the library.",
+    # impostazioni
+    "Audio": "Sound",
+    "Aspetto": "Look",
+    "Dispositivi": "Devices",
+    "Attività": "Activity",
+    "Volume base": "Music volume",
+    "Volume microfono": "Microphone volume",
+    "Volume musica": "Song volume",
+    "Riverbero": "Reverb",
+    "Noise gate (0 = spento)": "Noise gate (0 = off)",
+    "Anti-ritorno (fischi e eco dalle casse)": "Feedback filter (whistles and echo from the speakers)",
+    "Muto microfoni": "Mute microphones",
+    "Muto microfono": "Mute microphone",
+    "Ritardo testo (+ = più tardi)": "Lyrics delay (+ = later)",
+    " semitoni": " semitones",
+    "Tonalità (brano in corso)": "Key (current song)",
+    "Velocità (brano in corso)": "Speed (current song)",
+    "Colore del juke-box": "Jukebox color",
+    "Rosso": "Red",
+    "Verde": "Green",
+    "Blu": "Blue",
+    "Nero": "Black",
+    "Scegli immagine…": "Choose image…",
+    "Togli sfondo": "Remove background",
+    "Trasparenza: a sinistra l'immagine quasi non si vede, a destra si vede tutta":
+        "Opacity: the image is faint on the left and fully visible on the right",
+    "Nessuno sfondo": "No background",
+    "Sfondo del programma": "App background",
+    "Visibilità dello sfondo": "Background visibility",
+    "Testo della canzone": "Song lyrics",
+    "Come nel testo": "As written",
+    "TUTTO MAIUSCOLO": "ALL UPPERCASE",
+    "tutto minuscolo": "all lowercase",
+    "Duetto: alterna due colori riga per riga (se il testo non ha M:/F:/D:)":
+        "Duet: alternate two colors line by line (if the lyrics have no M:/F:/D:)",
+    "Sfondo finestra karaoke": "Karaoke window background",
+    "Sfumato fisso": "Plain color",
+    "Note che salgono": "Rising notes",
+    "Onde": "Waves",
+    "Immagine": "Image",
+    "Microfono USB nel PC": "USB microphone in this PC",
+    "Mixer (al PC va solo la musica)": "Mixer (this PC only plays the music)",
+    "Prova audio": "Test sound",
+    "Modo": "Mode",
+    "Uscita musica": "Music output",
+    "Ingresso microfono": "Microphone input",
+    "Uscita microfono": "Microphone output",
+    "Predefinito": "Default",
+    "Audio microfono non disponibile: {}": "Microphone audio not available: {}",
+    "Immagine non trovata: {}": "Image not found: {}",
+    "Immagine per la finestra karaoke": "Image for the karaoke window",
+    "Scegli lo sfondo": "Choose the background",
+    "Microfono attivo": "Microphone on",
+    "Microfono non avviato: {}": "Microphone not started: {}",
+    "Microfono spento": "Microphone off",
+    "Modo mixer: solo musica": "Mixer mode: music only",
+    "Prova audio non riuscita: {}": "Sound test failed: {}",
+    "Musica": "Music",
+    "Microfono": "Microphone",
+    "da 1 a {} ingressi": "1 to {} inputs",
+    # importazione
+    "Nessuna importazione in corso": "No import in progress",
+    "Annulla importazione": "Cancel import",
+    "Importa brani": "Import songs",
+    "Importa cartella": "Import folder",
+    "C'è già un'importazione in corso": "An import is already in progress",
+    "Importazione…": "Importing…",
+    "Importazione {}/{}: {}": "Importing {}/{}: {}",
+    "già presente: {}": "already there: {}",
+    "{} importati": "{} imported",
+    "{} già presenti": "{} already there",
+    "{} ignorati": "{} skipped",
+    "{} errori": "{} errors",
+    "ZIP troppo grande": "ZIP too large",
+    "{}: non trovato": "{}: not found",
+    # copertine
+    "Tutti i brani hanno già la copertina.": "Every song already has a cover.",
+    "Cerco {} copertine…": "Looking for {} covers…",
+    "Non riesco a usare questa immagine.": "This image can't be used.",
+    "Ricerca interrotta: nessuna connessione o servizio occupato, riprova più tardi.":
+        "Search stopped: no connection or the service is busy, try again later.",
+    "Copertine: {} trovate, {} non trovate.": "Covers: {} found, {} not found.",
+    "Nessuna connessione, o servizi occupati: riprova più tardi.": "No connection, or the services are busy: try again later.",
+    "Cambia copertina": "Change cover",
+    "Cerca": "Search",
+    "Usa questa": "Use this one",
+    "Da file…": "From file…",
+    "Togli copertina": "Remove cover",
+    "Cerco…": "Searching…",
+    "Niente trovato: prova a cambiare le parole.": "Nothing found: try different words.",
+    "Scarico la copertina…": "Downloading the cover…",
+    "Non sono riuscito a scaricarla.": "The download failed.",
+    "Copertina": "Cover",
+    # testi
+    "Sincronizza testo": "Sync lyrics",
+    "Lavoro avviato in background: puoi continuare a cantare.": "Working in the background: you can keep singing.",
+    "Questo brano non ha un testo con i tempi: usa «Cerca testo…» o «Sincronizza testo…».":
+        "This song has no timed lyrics: use “Find lyrics…” or “Sync lyrics…”.",
+    "Non riesco a salvare il testo: {}": "The lyrics can't be saved: {}",
+    "Testo salvato ({}).": "Lyrics saved ({}).",
+    "Salvato solo il testo senza tempi ({}): serve la sincronizzazione per usarlo.":
+        "Saved the lyrics without timing ({}): they need syncing before use.",
+    "Cerca testo (LRCLIB)": "Find lyrics (LRCLIB)",
+    "Durata": "Length",
+    "Tempi": "Timing",
+    "Usa questo testo": "Use these lyrics",
+    "sì": "yes",
+    "no (solo testo)": "no (text only)",
+    "Nessun testo trovato: prova a cambiare le parole, oppure importa a mano un file .lrc.":
+        "No lyrics found: try different words, or import an .lrc file yourself.",
+    "LRCLIB ha risposto con errore {}.": "LRCLIB answered with error {}.",
+    "Nessuna connessione a internet (o LRCLIB non risponde).": "No internet connection (or LRCLIB is not answering).",
+    "Risposta di LRCLIB non leggibile.": "LRCLIB's answer can't be read.",
+    "Errore inatteso: {}": "Unexpected error: {}",
+    "Brano non trovato.": "Song not found.",
+    "ripristinato il testo originale con i tempi (non serve altro)": "original timed lyrics restored (nothing else to do)",
+    "il testo ha già i tempi, non serve sincronizzare": "the lyrics already have timing, no sync needed",
+    "Manca il testo: usa prima «Cerca testo…».": "No lyrics: use “Find lyrics…” first.",
+    "Il testo è vuoto.": "The lyrics are empty.",
+    "Sincronizzo il testo parola per parola…": "Syncing the lyrics word by word…",
+    "Sincronizzazione: {}": "Syncing: {}",
+    "Non sono riuscito ad allineare il testo: controlla che sia quello giusto.":
+        "The lyrics couldn't be matched to the song: check that they are the right ones.",
+    "testo sincronizzato": "lyrics synced",
+    "Memoria della scheda video esaurita.": "The graphics card ran out of memory.",
+    "Impossibile scaricare il modello (nessuna connessione?).": "The model can't be downloaded (no connection?).",
+    "Sincronizzazione non riuscita: {}": "Sync failed: {}",
+    "Il motore AI non è installato su questo PC (mancano: {}). Esegui:  .\\.venv\\Scripts\\python tools\\install_ai.py":
+        "The AI engine is not installed on this PC (missing: {}). Run:  .\\.venv\\Scripts\\python tools\\install_ai.py",
+    # editor dei tempi
+    "Editor dei tempi — {}": "Timing editor — {}",
+    "Editor dei tempi — {} (salvato)": "Timing editor — {} (saved)",
+    "Riproduci, poi premi «Segna adesso» quando la riga selezionata inizia: passa alla successiva. "
+    "Doppio clic sul testo per correggerlo.":
+        "Play, then press “Mark now” when the selected line starts: it moves on to the next one. "
+        "Double click the text to correct it.",
+    "Inizio (s)": "Start (s)",
+    "Testo": "Text",
+    "Ascolta la riga": "Play the line",
+    "Segna adesso": "Mark now",
+    "Sposta tutto": "Shift everything",
+    "Sposta da questa riga in poi": "Shift from this line on",
+    "Elimina riga": "Delete line",
+    "Sposta di": "Shift by",
+    "Salva": "Save",
+    "Chiudi": "Close",
+    "Editor dei tempi": "Timing editor",
+    "Salvare le modifiche?": "Save the changes?",
+    # trova online
+    "in coda": "queued",
+    "in corso": "downloading",
+    "non scaricato": "not downloaded",
+    "pronto": "ready",
+    "errore": "error",
+    "in pausa": "paused",
+    "interrotto: riprova": "interrupted: try again",
+    "titolo vuoto": "empty title",
+    "già in libreria": "already in the library",
+    "già nella lista": "already in the list",
+    "Scarica solo ciò che hai il diritto di avere: i termini di YouTube vietano i download non autorizzati. "
+    "Per le basi dei siti karaoke accedi e paga tu sul sito.":
+        "Only download what you have the right to: YouTube's terms forbid unauthorized downloads. "
+        "For backing tracks from karaoke sites, sign in and pay on the site yourself.",
+    "Aggiungi sito": "Add site",
+    "Nome": "Name",
+    "Indirizzo del sito": "Site address",
+    "Indirizzo di ricerca (con {titolo})": "Search address (with {titolo})",
+    "Scarica solo audio (MP3)": "Download audio only (MP3)",
+    "Scarica video (MP4)": "Download video (MP4)",
+    "Scarica": "Download",
+    "Scarica {}: {}": "Download {}: {}",
+    "Riprova": "Retry",
+    "Cerca un brano o incolla un link di YouTube": "Search for a song or paste a YouTube link",
+    "Mostra:": "Show:",
+    "Versione karaoke": "Karaoke version",
+    "Originale": "Original",
+    "Scrivi un titolo e premi Cerca: qui scegli la versione da scaricare.":
+        "Type a title and press Search: here you pick the version to download.",
+    "In scaricamento": "Downloads",
+    "Nessun brano in scaricamento.": "No downloads.",
+    "Cerca sul sito": "Search the site",
+    "Aggiungi sito…": "Add site…",
+    "Aggiorna downloader": "Update downloader",
+    "Siti karaoke:": "Karaoke sites:",
+    "Il link non sembra di YouTube. Per gli altri siti usa «Cerca sul sito».":
+        "This doesn't look like a YouTube link. For other sites use “Search the site”.",
+    "Ricerca non riuscita.": "Search failed.",
+    "Nessun risultato.": "No results.",
+    "Non scaricato: {}.": "Not downloaded: {}.",
+    "In coda: scarico un brano alla volta.": "Queued: songs download one at a time.",
+    "{}: testo non trovato. Clic destro sul brano, «Cerca testo…».":
+        "{}: no lyrics found. Right click the song, “Find lyrics…”.",
+    "{}: testo trovato.": "{}: lyrics found.",
+    "{}: testo senza tempi, serve «Sincronizza testo…».": "{}: lyrics without timing, use “Sync lyrics…”.",
+    "Browser interno non disponibile: {}": "Built-in browser not available: {}",
+    "Aggiorno il downloader…": "Updating the downloader…",
+    "Downloader aggiornato (yt-dlp {}).": "Downloader updated (yt-dlp {}).",
+    "Nessuna connessione a internet (o il sito non risponde).": "No internet connection (or the site is not answering).",
+    "Il video non è più disponibile.": "The video is no longer available.",
+    "Il video richiede l'accesso per l'età: non si può scaricare.": "The video is age-restricted: it can't be downloaded.",
+    "YouTube chiede un controllo: riprova più tardi.": "YouTube asks for a check: try again later.",
+    "Il video è bloccato (diritti o paese).": "The video is blocked (copyright or country).",
+    "FFmpeg non trovato: serve per unire audio e video.": "FFmpeg not found: it is needed to join audio and video.",
+    "Motore JavaScript (Deno) mancante o downloader da aggiornare: usa «Aggiorna downloader».":
+        "JavaScript engine (Deno) missing or downloader out of date: use “Update downloader”.",
+    "Indirizzo non supportato.": "Unsupported address.",
+    "Il sito ha rifiutato la richiesta: riprova più tardi.": "The site refused the request: try again later.",
+    "Spazio su disco esaurito.": "The disk is full.",
+    "Download non riuscito: {}": "Download failed: {}",
+    ", ancora {} s": ", {} s left",
+    "Download terminato ma il file non c'è.": "The download ended but the file is missing.",
+    "Aggiornamento non riuscito: {}": "Update failed: {}",
+    "Scarico: {}": "Downloading: {}",
+    "importo in libreria…": "adding to the library…",
+    "Pronto: {}": "Ready: {}",
+    "Già in libreria: {}": "Already in the library: {}",
+    "file non importabile": "the file can't be imported",
+    "Annullato: {}": "Canceled: {}",
+    "In pausa: {}": "Paused: {}",
+    "Errore: {}: {}": "Error: {}: {}",
+    "Manca il nome.": "The name is missing.",
+    "L'indirizzo del sito": "The site address",
+    "L'indirizzo di ricerca": "The search address",
+    "{} deve iniziare con https:// (o http://).": "{} must start with https:// (or http://).",
+    "L'indirizzo di ricerca deve contenere {titolo}.": "The search address must contain {titolo}.",
+    "{} — accedi e scarica qui": "{} — sign in and download here",
+    "Indietro": "Back",
+    "Sito": "Site",
+    "Accedi e paga sul sito se serve. Qui non viene salvata nessuna password. "
+    "Dai pulsanti di download del sito i file vanno in libreria da soli.":
+        "Sign in and pay on the site if needed. No password is saved here. "
+        "Files from the site's download buttons go straight into the library.",
+    "Rifiutato «{}»: non è un formato supportato (solo video, audio, LRC, CDG, ZIP).":
+        "Refused “{}”: unsupported format (only video, audio, LRC, CDG, ZIP).",
+    "Scarico «{}»…": "Downloading “{}”…",
+    "Download di «{}» non riuscito.": "Download of “{}” failed.",
+    "«{}»: importati {}, doppioni {}, errori {}.": "“{}”: {} imported, {} duplicates, {} errors.",
+    # finestra karaoke
+    "Scegli un brano dalla console": "Choose a song to start",
+    "File non supportato o mancante:\n{}": "Unsupported or missing file:\n{}",
+    "Testo non trovato (manca il file .lrc)": "No lyrics (the .lrc file is missing)",
+    "Pausa serata\nSi riparte tra poco": "Party paused\nBack in a moment",
+    # serata
+    "Poi": "Then",
+    "Scansiona e scegli la tua canzone dal telefono": "Scan and pick your song from your phone",
+    "Attiva la coda da cellulare": "Turn on the phone queue",
+    "Pausa serata": "Pause the party",
+    "Riprendi la serata": "Resume the party",
+    "Esci dal modo serata": "Leave party mode",
+    "Nessuno in coda": "Nobody in the queue",
+    "Aggiungi un brano!": "Add a song!",
+    # cellulare
+    "Coda da cellulare": "Phone queue",
+    "Non riesco ad accendere il servizio: {}": "The service can't start: {}",
+    "Gli ospiti inquadrano il QR (stesso Wi-Fi di questo PC), scrivono il nome e scelgono il brano. "
+    "Possono solo cercare e mettere in coda.":
+        "Guests scan the QR code (same Wi-Fi as this PC), type their name and pick a song. "
+        "They can only search and add to the queue.",
+    "Spegni": "Turn off",
+    "Accendi": "Turn on",
+    "Spento. Quando lo accendi, gli ospiti sul tuo Wi-Fi potranno mettere brani in coda dal telefono. "
+    "Windows può chiedere di consentire la rete: scegli «reti private».":
+        "Off. When you turn it on, guests on your Wi-Fi can add songs from their phone. "
+        "Windows may ask to allow the network: choose “private networks”.",
+    "Codice non valido: rileggi il QR.": "Invalid code: scan the QR again.",
+    "Non trovato": "Not found",
+    "Richiesta non valida": "Invalid request",
+    "Piano, un brano alla volta!": "Easy, one song at a time!",
+    "La coda è piena.": "The queue is full.",
+    "Brano non trovato": "Song not found",
+    "Dal cellulare: {} ha messo in coda {}": "From a phone: {} added {}",
+    "Nessuna porta libera ({})": "No free port ({})",
+    "Il tuo nome": "Your name",
+    "Cerca un brano o un artista…": "Search for a song or an artist…",
+    "In coda adesso": "In the queue now",
+    "Canta": "Sing",
+    "Scrivi prima il tuo nome": "Type your name first",
+    "Aggiunto in coda!": "Added to the queue!",
+    "Ora: ": "Now: ",
+    "Errore": "Error",
+    # avvio e aggiornamento
+    "Preparo Soprano: scarico i programmi per video e musica ({} MB). Succede solo la prima volta.":
+        "Getting Soprano ready: downloading the video and music programs ({} MB). This only happens once.",
+    "Esci": "Quit",
+    "Il file scaricato non è quello atteso: riprova.": "The downloaded file is not the expected one: try again.",
+    "Aggiorna alla versione {}": "Update to version {}",
+    "La nuova versione di Soprano è pronta. Riavvio adesso?": "The new version of Soprano is ready. Restart now?",
+    "Riavvia adesso": "Restart now",
+    "Più tardi": "Later",
+    "elaborazione…": "processing…",
+    "{}: testo trovato, ma di una versione di durata diversa. Se non va a tempo scegline un altro con «Cerca testo…».":
+        "{}: lyrics found, but for a version of a different length. If they are out of time pick others with “Find lyrics…”.",
+    "Il tuo brano dura {}:{:02d}: scegli un testo con la stessa durata.":
+        "Your song is {}:{:02d} long: pick lyrics with the same length.",
+    "libmpv non trovata. Copia libmpv-2.dll nella cartella 'vendor' del progetto.":
+        "libmpv not found. Copy libmpv-2.dll into the project's 'vendor' folder.",
+}

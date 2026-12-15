@@ -37,7 +37,7 @@ def test_requires_token_and_serves_page(srv):
     assert _call(base + "/")[0] == 403
     assert _call(base + "/api/songs?k=sbagliato")[0] == 403
     code, body = _call(base + f"/?k={s.token}")
-    assert code == 200 and b"Karaoke" in body
+    assert code == 200 and b"Soprano" in body and b"@@" not in body
 
 
 def test_search_and_add_to_queue_with_limits(srv, qtbot):

@@ -1,17 +1,17 @@
-"""Sfondo della console: colore del tema, immagine scelta dall'utente (con trasparenza) o sfondo «vetro» del tema Liquid Glass."""
+"""Sfondo della console: colore del mobile o un'immagine scelta dall'utente (con trasparenza)."""
 from __future__ import annotations
 
-from PySide6.QtCore import QPointF, Qt
-from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPixmap, QRadialGradient
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QPainter, QPixmap
 from PySide6.QtWidgets import QWidget
 
-from karaoke.ui.theme import Theme, get
+from karaoke.ui.theme import DEFAULT, Theme, get
 
 
 class BackgroundRoot(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.theme: Theme = get("Notte")
+        self.theme: Theme = get(DEFAULT)
         self._pix: QPixmap | None = None
         self._opacity = 0.7
         self._scaled: QPixmap | None = None
@@ -41,9 +41,7 @@ class BackgroundRoot(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
         t, w, h = self.theme, self.width(), self.height()
-        p.fillRect(self.rect(), QColor(t.bg))
-        if t.glass and self._pix is None:
-            self._glass_backdrop(p, w, h)
+        p.fillRect(self.rect(), QColor(t.cab))
         if self._pix is not None:
             if self._scaled is None or self._scaled.size() != self.size():
                 self._scaled = self._pix.scaled(self.size(), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
@@ -51,19 +49,3 @@ class BackgroundRoot(QWidget):
             s = self._scaled
             p.drawPixmap((w - s.width()) // 2, (h - s.height()) // 2, s)
         p.end()
-
-    @staticmethod
-    def _glass_backdrop(p: QPainter, w: int, h: int) -> None:
-        g = QLinearGradient(0, 0, w, h)
-        g.setColorAt(0, QColor("#1b2a6b"))
-        g.setColorAt(0.5, QColor("#5b2f9e"))
-        g.setColorAt(1, QColor("#0f6f9c"))
-        p.fillRect(0, 0, w, h, g)
-        for cx, cy, r, col in ((0.15, 0.2, 0.45, "#4da3ff"), (0.85, 0.3, 0.4, "#ff6bd6"), (0.55, 0.95, 0.5, "#38e0c0")):
-            rg = QRadialGradient(QPointF(w * cx, h * cy), max(w, h) * r)
-            c = QColor(col)
-            c.setAlpha(120)
-            rg.setColorAt(0, c)
-            c.setAlpha(0)
-            rg.setColorAt(1, c)
-            p.fillRect(0, 0, w, h, rg)

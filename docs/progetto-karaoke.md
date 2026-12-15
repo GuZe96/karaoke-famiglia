@@ -1,4 +1,6 @@
-# App Karaoke per Windows: progettazione
+Italiano | [English](project-design.md)
+
+# Soprano: progettazione
 
 11 dicembre 2026
 

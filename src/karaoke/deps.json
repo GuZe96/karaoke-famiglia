@@ -1,0 +1,30 @@
+[
+  {
+    "name": "libmpv",
+    "files": [
+      "libmpv-2.dll"
+    ],
+    "size": 48898268,
+    "sha256": "c86df5e32961fc5723b37736473a140d1e06f74fac8841c682cbab91f23b974c",
+    "url": "https://github.com/GuZe96/karaoke-famiglia/releases/download/librerie-1/libmpv.zip"
+  },
+  {
+    "name": "ffmpeg",
+    "files": [
+      "ffmpeg.exe",
+      "ffprobe.exe"
+    ],
+    "size": 74909621,
+    "sha256": "a05e07b3bc4774a5c8b635a7edb29e961dc32d2faaff345ba6419a0df4667f98",
+    "url": "https://github.com/GuZe96/karaoke-famiglia/releases/download/librerie-1/ffmpeg.zip"
+  },
+  {
+    "name": "deno",
+    "files": [
+      "deno.exe"
+    ],
+    "size": 43047989,
+    "sha256": "392cc3b331c22a219572fc1c2813d1c89908b0a1d038562e14eb44f930996406",
+    "url": "https://github.com/GuZe96/karaoke-famiglia/releases/download/librerie-1/deno.zip"
+  }
+]

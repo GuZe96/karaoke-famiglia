@@ -1,77 +1,95 @@
-"""Scheda «In scena»: grande, colorata, con chi canta e il prossimo (come lo schermo dei karaoke commerciali)."""
+"""Il disco sul piatto: chi canta (o il prossimo) e il brano. L'etichetta gira mentre suona la musica."""
 from __future__ import annotations
 
-from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath
-from PySide6.QtWidgets import QWidget
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import QStyle, QWidget
 
-from karaoke.ui.theme import Theme, get
+from karaoke.i18n import tr
+from karaoke.ui.delegates import draw_art, load_art
+from karaoke.ui.theme import DEFAULT, INK, Theme, get, text_font, title_font
 
-
-def _f(px: int, bold: bool = False) -> QFont:
-    f = QFont("Segoe UI", 10, QFont.Bold if bold else QFont.Normal)
-    f.setPixelSize(px)
-    return f
+LABEL = "#f6c21c"  # etichetta al centro del disco, se il brano non ha copertina
 
 
 class NowCard(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.theme: Theme = get("Notte")
-        self.caption, self.singer, self.title = "IN ATTESA", "Nessun brano", ""
-        self.next_text = ""
-        self.setMinimumHeight(120)
-        self.setMaximumHeight(200)
+        self.theme: Theme = get(DEFAULT)
+        self.caption, self.singer, self.title, self.cover = tr("In attesa"), tr("Nessun brano"), "", ""
+        self._angle = 0.0
+        self._timer = QTimer(self)
+        self._timer.setInterval(40)
+        self._timer.timeout.connect(self._turn)
+        self.setFixedHeight(318)
 
     def set_theme(self, t: Theme) -> None:
         self.theme = t
         self.update()
 
-    def set_content(self, caption: str, singer: str, title: str, next_text: str) -> None:
-        if (caption, singer, title, next_text) != (self.caption, self.singer, self.title, self.next_text):
-            self.caption, self.singer, self.title, self.next_text = caption, singer, title, next_text
+    def set_content(self, caption: str, singer: str, title: str, cover: str = "") -> None:
+        if (caption, singer, title, cover) != (self.caption, self.singer, self.title, self.cover):
+            self.caption, self.singer, self.title, self.cover = caption, singer, title, cover
+            self.setAccessibleName(f"{caption}: {singer} {title}")
             self.update()
 
+    def set_active(self, on: bool) -> None:
+        # con le animazioni spente in Windows il disco resta fermo
+        on = on and self.style().styleHint(QStyle.SH_Widget_Animation_Duration, None, self) > 0
+        if on != self._timer.isActive():
+            self._timer.start() if on else self._timer.stop()
+
+    def _turn(self) -> None:
+        self._angle = (self._angle + 4) % 360
+        self.update()
+
     def paintEvent(self, _ev) -> None:
-        t = self.theme
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
-        g = QLinearGradient(r.topLeft(), r.bottomRight())
-        g.setColorAt(0, QColor(t.lyric_bg1))
-        g.setColorAt(1, QColor(t.lyric_bg2))
+        w = self.width()
+        c, rad, lab = QPointF(w - 128, 62), 152.0, 66.0
         p.setPen(Qt.NoPen)
-        p.setBrush(g)
-        p.drawRoundedRect(r, 20, 20)
-        clip = QPainterPath()
-        clip.addRoundedRect(r, 20, 20)
-        p.setClipPath(clip)
-        fill = QColor(t.lyric_fill)
-        for i, (dx, dy, d, a) in enumerate(((0.80, -0.25, 230, 38), (0.95, 0.75, 150, 30), (0.62, 0.95, 90, 26))):
-            c = QColor(fill)
-            c.setAlpha(a)
-            p.setBrush(c)
-            p.drawEllipse(QRectF(r.left() + r.width() * dx - d / 2, r.top() + r.height() * dy - d / 2, d, d))
-        p.setClipping(False)
-        base = QColor(t.lyric_base)
-        x, w = r.left() + 24, r.width() - 48
-        p.setFont(_f(12, True))
-        p.setPen(fill)
-        p.setBrush(fill)
-        p.drawEllipse(QRectF(x, r.top() + 21, 8, 8))
-        p.drawText(QRectF(x + 16, r.top() + 16, w - 16, 18), Qt.AlignLeft | Qt.AlignVCenter, self.caption)
-        p.setFont(_f(38, True))
-        p.setPen(base)
-        fm = p.fontMetrics()
-        p.drawText(QRectF(x, r.top() + 38, w, 54), Qt.AlignLeft | Qt.AlignVCenter,
-                   fm.elidedText(self.singer, Qt.ElideRight, int(w)))
-        p.setFont(_f(17))
-        p.setPen(base)
-        p.drawText(QRectF(x, r.top() + 94, w, 26), Qt.AlignLeft | Qt.AlignVCenter,
-                   p.fontMetrics().elidedText(self.title, Qt.ElideRight, int(w)))
-        if self.next_text:
-            p.setFont(_f(13))
-            c = QColor(t.lyric_dim if t.name != "Liquid Glass" else t.lyric_base)
-            p.setPen(c)
-            p.drawText(QRectF(x, r.bottom() - 34, w, 22), Qt.AlignLeft | Qt.AlignVCenter,
-                       p.fontMetrics().elidedText("Poi: " + self.next_text, Qt.ElideRight, int(w)))
+        p.setBrush(QColor(self.theme.side).darker(128))
+        p.drawEllipse(c + QPointF(0, 8), rad, rad)
+        p.setBrush(QColor("#161616"))
+        p.drawEllipse(c, rad, rad)
+        p.setBrush(Qt.NoBrush)
+        p.setPen(QPen(QColor("#343434"), 1.5))
+        for k in (0.94, 0.87, 0.8, 0.73, 0.66, 0.59, 0.52):
+            p.drawEllipse(c, rad * k, rad * k)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(255, 255, 255, 26))  # riflesso: la luce sta ferma, gira solo l'etichetta
+        p.drawPie(QRectF(c.x() - rad, c.y() - rad, 2 * rad, 2 * rad), 212 * 16, 20 * 16)
+        p.save()
+        p.translate(c)
+        p.rotate(self._angle)
+        disc = QPainterPath()
+        disc.addEllipse(QPointF(0, 0), lab, lab)
+        art = load_art(self.cover)
+        if art:
+            p.setClipPath(disc)
+            draw_art(p, art, QRectF(-lab, -lab, 2 * lab, 2 * lab))
+            p.setClipping(False)
+        else:
+            p.setBrush(QColor(LABEL))
+            p.drawPath(disc)
+            p.setBrush(QColor(self.theme.accent))
+            p.drawRect(QRectF(-34, 26, 68, 5))
+            p.drawRect(QRectF(-24, 36, 48, 5))
+        p.restore()
+        p.setBrush(QColor(self.theme.side))
+        p.drawEllipse(c, 9, 9)
+
+        x, tw = 22, w - 44
+        p.setPen(QColor(INK))
+        p.setFont(text_font(15, True))
+        p.drawText(QRectF(x, 224, tw, 20), Qt.AlignLeft | Qt.AlignVCenter, self.caption)
+        for px in (34, 30, 26, 22):  # un nome lungo si rimpicciolisce prima di essere tagliato
+            p.setFont(title_font(px))
+            if p.fontMetrics().horizontalAdvance(self.singer) <= tw:
+                break
+        p.drawText(QRectF(x, 242, tw, 46), Qt.AlignLeft | Qt.AlignVCenter,
+                   p.fontMetrics().elidedText(self.singer, Qt.ElideRight, int(tw)))
+        p.setFont(text_font(15))
+        p.drawText(QRectF(x, 288, tw, 22), Qt.AlignLeft | Qt.AlignVCenter,
+                   p.fontMetrics().elidedText(self.title, Qt.ElideRight, int(tw)))

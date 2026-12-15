@@ -259,12 +259,12 @@ def test_tone_in_queue_is_applied_at_start_and_speed_resets(qtbot, tmp_path, sam
 def test_theme_switch_applies_and_is_saved(qtbot, tmp_path):
     from karaoke.ui import theme
     c = make_console(qtbot, tmp_path)
-    assert c.tabs.count() == 2 and c.tabs.tabText(0) == "Brani" and c.tabs.tabText(1) == "Download"
+    assert c.tabs.count() == 2 and c.tabs.tabText(0) == "Brani" and c.tabs.tabText(1) == "Trova online"
     assert c.tabs.widget(1) is c.downloads
     for name in theme.THEMES:
-        c.theme_box.setCurrentText(name)
+        c.theme_box.setCurrentIndex(c.theme_box.findData(name))
         assert c.settings.theme == name
-        assert c.karaoke.lyrics_view.fill.name() == theme.THEMES[name].lyric_fill
+        assert c.karaoke.lyrics_view.fill.name() == theme.THEMES[name].accent
     assert theme.get("inesistente").name == theme.DEFAULT
 
 
@@ -317,12 +317,64 @@ def test_background_image_and_opacity_saved(qtbot, tmp_path):
     assert not c.root.has_image
 
 
-def test_liquid_glass_theme_renders(qtbot, tmp_path):
+def test_lyrics_case_option(qtbot, tmp_path):
+    """Maiuscolo/minuscolo cambia solo il disegno, vale anche sui video e resta salvato."""
     c = make_console(qtbot, tmp_path)
-    c.theme_box.setCurrentText("Liquid Glass")
-    assert c.settings.theme == "Liquid Glass" and c.root.theme.glass
-    c.resize(900, 600)
+    views = (c.karaoke.lyrics_view, c.karaoke.overlay.view)
+    for key, want in (("maiuscolo", "PERCHÉ SÌ"), ("minuscolo", "perché sì"), ("normale", "Perché Sì")):
+        c.case_box.setCurrentIndex(c.case_box.findData(key))
+        assert c.settings.lyrics_case == key
+        assert all(v.cased("Perché Sì") == want for v in views)
+    c.settings.lyrics_case = "maiuscolo"
+    c.settings.save(tmp_path / "x.json")
+    assert Settings.load(tmp_path / "x.json").lyrics_case == "maiuscolo"
+
+
+def test_strip_code_finds_and_queues_song(qtbot, tmp_path, samples):
+    """Il codice dell'etichetta (A1, A2…) scritto nella ricerca + Invio mette in coda quel brano."""
+    from PySide6.QtCore import Qt
+    from karaoke.ui.delegates import song_code, song_id
+    assert [song_code(i) for i in (1, 9, 10, 234, 235)] == ["A1", "A9", "B1", "Z9", "AA1"]
+    assert all(song_id(song_code(i)) == i for i in range(1, 6319))
+    assert song_id("azzurro") is None and song_id("A0") is None and song_id("") is None
+    c = make_console(qtbot, tmp_path)
+    import_and_wait(qtbot, c, [samples["mp3"].parent])
+    s = c.library.search()[-1]
+    c.search.setText(song_code(s.id).lower())
+    assert c.song_list.item(0).data(Qt.UserRole) == s.id
+    c._search_enter()
+    assert [q.song.id for q in c.library.queue_list()] == [s.id] and c.search.text() == ""
+    other = next(x for x in c.library.search() if x.id != s.id)
+    c.library.update_song(other.id, "One", song_code(s.id), "", "")  # come cercare gli U2: prima il gruppo, e niente coda
+    c.search.setText(song_code(s.id))
+    assert [c.song_list.item(i).data(Qt.UserRole) for i in range(2)] == [other.id, s.id]
+    c._search_enter()
+    assert len(c.library.queue_list()) == 1
+
+
+def test_title_with_colon_is_not_taken_for_a_singer(qtbot, tmp_path, samples):
+    c = make_console(qtbot, tmp_path, FakePlayer(24))
+    import_and_wait(qtbot, c, [samples["mp3"]])
+    s = c.library.search()[0]
+    c.library.update_song(s.id, "Notte: dal vivo", "I Fari", "", "")
+    c.library.queue_add(s.id)
+    c.play_next()
+    c._update_now_card()
+    assert c.now_card.singer == "I Fari - Notte: dal vivo" and c.karaoke.lyrics_view._singer == ""
+
+
+def test_strips_fit_and_render_in_both_views(qtbot, tmp_path, samples):
+    c = make_console(qtbot, tmp_path)
+    import_and_wait(qtbot, c, [samples["mp3"].parent])
     c.show()
+    for w in (1500, 1020):
+        c.resize(w, 800)
+        qtbot.wait(80)
+        vw = c.song_list.viewport().width()
+        for i in range(c.song_list.count()):
+            r = c.song_list.visualItemRect(c.song_list.item(i))
+            assert 230 <= r.width() and r.right() <= vw
+    c.view_btn.click()
     assert not c.grab().isNull()
 
 
@@ -459,3 +511,16 @@ def test_cover_searched_for_new_songs_only(qtbot, tmp_path, samples, monkeypatch
     with qtbot.waitSignal(c.covers.finished, timeout=15000):
         c.fetch_missing_covers()
     assert all(p.is_file() for p in paths)
+
+
+def test_closing_karaoke_window_only_hides_it(qtbot, samples):
+    """Con la X Windows distruggeva la finestra del video e con lei il lettore: tutto fermo fino al riavvio."""
+    w = KaraokeWindow(FakePlayer(24))
+    qtbot.addWidget(w)
+    w.show()
+    w.open_media(samples["mp4"])
+    wid = int(w.video.winId())
+    w.windowHandle().close()
+    assert not w.isVisible()
+    w.toggle_visible()
+    assert w.isVisible() and int(w.video.winId()) == wid

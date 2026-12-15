@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from typing import Protocol
 
+from karaoke.i18n import tr
+
 
 class Player(Protocol):
     def load(self, path: str, video: bool, wid: int | None = None) -> None: ...
@@ -49,7 +51,7 @@ class FakePlayer:
     def duration(self): return self._duration
     def is_playing(self): return self._playing
     def set_volume(self, volume): self.volume = volume
-    def audio_devices(self): return [("auto", "Predefinito")]
+    def audio_devices(self): return [("auto", tr("Predefinito"))]
     def set_audio_device(self, name): self.device = name
     def set_pitch(self, semitones): self.pitch = int(semitones)
     def set_speed(self, factor): self.speed = float(factor)

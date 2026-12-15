@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
@@ -28,8 +29,17 @@ def default_config_path() -> Path:
     pd = portable_dir()
     if pd and not override:
         return pd / "config.json"
-    base = Path(override) if override else Path(os.environ.get("APPDATA", Path.home())) / "KaraokeFamiglia"
+    base = Path(override) if override else Path(os.environ.get("APPDATA", Path.home())) / "Soprano"
     return base / "config.json"
+
+
+def migrate_old_config() -> None:
+    """Il programma si chiamava «Karaoke in famiglia»: le impostazioni di allora si copiano una volta sola."""
+    new = default_config_path()
+    old = Path(os.environ.get("APPDATA", Path.home())) / "KaraokeFamiglia" / "config.json"
+    if portable_dir() is None and old.is_file() and not new.exists():
+        new.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(old, new)
 
 
 @dataclass
@@ -43,11 +53,13 @@ class Settings:
     mic_volume: int = 60
     reverb: int = 25
     mic_muted: bool = False
-    theme: str = "Notte"
+    theme: str = "Rosso"
+    language: str = ""  # "it", "en" o vuoto = lingua di Windows
     background: str = ""  # immagine di sfondo della console (vuoto = nessuna)
     background_opacity: int = 60  # 0-100: quanto si vede l'immagine
     lyrics_bg: str = "aurora"  # sfondo della finestra karaoke: classico, aurora, particelle, onde, immagine
     lyrics_bg_image: str = ""
+    lyrics_case: str = "normale"  # testo karaoke: normale (com'è scritto), maiuscolo, minuscolo
     duet_auto: bool = False  # duetto automatico: righe alterne di due colori
     mic_gate: int = 30  # noise gate: 0 = spento, 100 = molto severo
     mic_feedback: bool = True  # filtro anti-ritorno

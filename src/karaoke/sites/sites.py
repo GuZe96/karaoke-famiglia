@@ -5,6 +5,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from urllib.parse import quote, urlparse
 
+from karaoke.i18n import tr
 from karaoke.lyrics.media import COMPANION_EXT, MEDIA_EXT
 
 # solo questi file entrano in libreria; mai eseguibili
@@ -32,13 +33,13 @@ PRESETS = [
 def validate_site(name: str, url: str, search_url: str) -> str:
     """Ritorna il messaggio d'errore, oppure '' se va bene."""
     if not name.strip():
-        return "Manca il nome."
-    for label, u in (("L'indirizzo del sito", url), ("L'indirizzo di ricerca", search_url)):
+        return tr("Manca il nome.")
+    for label, u in ((tr("L'indirizzo del sito"), url), (tr("L'indirizzo di ricerca"), search_url)):
         p = urlparse(u.strip())
         if p.scheme not in ("http", "https") or not p.netloc:
-            return f"{label} deve iniziare con https:// (o http://)."
+            return tr("{} deve iniziare con https:// (o http://).", label)
     if "{titolo}" not in search_url:
-        return "L'indirizzo di ricerca deve contenere {titolo}."
+        return tr("L'indirizzo di ricerca deve contenere {titolo}.")
     return ""
 
 

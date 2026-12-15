@@ -1,0 +1,130 @@
+[Italiano](README.it.md) | English
+
+# Soprano
+
+![Soprano console](docs/images/console-en.png)
+
+## What it is
+
+Karaoke program for Windows: your own song library, timed lyrics on a second window or on the TV, a queue of singers, and guests who add songs from their phone.
+
+## Installation
+
+Windows 10 or 11, 64-bit.
+
+1. Go to the [Releases page](https://github.com/GuZe96/karaoke-famiglia/releases/latest) and download `Soprano-portable.zip`.
+2. Extract it to a folder where you can write files (not in `Program Files`).
+3. Open `Soprano.exe`.
+
+You do not need to install anything else. On the first start, Soprano downloads by itself libmpv, FFmpeg and Deno (about 170 MB, only once).
+
+Windows SmartScreen may warn that the program is not signed. Click "More info" and then "Run anyway".
+
+Songs and settings are kept in the `dati` folder next to the program.
+
+## Updates
+
+Soprano checks for a new version when it starts and then every 5 minutes. If there is one, it downloads and prepares it by itself. It asks you before restarting. The `dati` folder is never touched.
+
+## How to use
+
+### Songs
+
+- Use **Import files…** and **Import folder…** in the **Import** menu, or drag files, folders or ZIP archives onto the window. Files are copied; your originals are not changed.
+- Supported formats: MP4, MKV, WEBM; MP3, M4A, FLAC or WAV with an LRC lyrics file; MP3 with a CDG file.
+- Double-click a song to add it to the queue. Or type its label code (for example `B3`) in the search box and press Enter.
+- Right-click a song for more actions: **Find lyrics…** (from LRCLIB), **Timing editor…**, **Edit details…**, **Change cover…**, **Remove from library**.
+- Each song in the queue can have its own key. Select it in the queue to change its key in semitones.
+- To fix the timing of the lyrics, open **Timing editor…**: play the song and press **Mark now** when the selected line starts.
+
+### Karaoke window
+
+![Karaoke window](docs/images/karaoke-en.png)
+
+- Open it with **Karaoke window**, then put it on the TV or on a second screen.
+- Two lines are shown at a time. The words change colour in time with the music. Between songs, the next singer and the title are shown.
+- F11: full screen. Space: pause. Esc: leaves full screen, or closes the window.
+
+### Microphone
+
+- **USB microphone in this PC**: the microphone is plugged into the PC. Soprano adds reverb, a noise gate and a feedback filter (against whistles and echo from the speakers). Use **Mute microphones** to mute them.
+- **Mixer (this PC only plays the music)**: the microphones go to a mixer, and the PC sends only the music to it.
+- The feedback filter is not an echo canceller. Keep the microphone away from the speakers and the volume not too high.
+
+### Phone queue
+
+Turn on **Phone queue** to show a QR code. Guests scan it with their phone while on the same Wi-Fi as the PC, then search for a song and add it to the queue. Guests can do nothing else. Use **Turn off** to stop it. Windows may ask to allow the network: choose private networks.
+
+### Party mode
+
+**Party** shows the whole screen with who is singing, who is next, the queue and the QR code. **Pause the party** stops the current song and stops the automatic move to the next one until you resume. Leave with **Leave party mode** or Esc.
+
+### Look and language
+
+In **Settings**, open the **Look** tab to choose the jukebox color and whether the lyrics are shown as written, in all uppercase or in all lowercase. There is also a background option.
+
+The button at the top right, **IT** or **EN**, switches the language.
+
+## Find online
+
+Use the **Find online** tab. Type a title and press Enter, or paste a YouTube link. You can search YouTube or the karaoke sites in the list (**Search the site**). Add a site with **Add site…**.
+
+Under **Show:** choose **Karaoke version** or **Original**. Then download with **Video** (MP4) or **MP3** (audio only). For originals, the lyrics are searched for by themselves on LRCLIB.
+
+Download only what you have the right to download. YouTube's terms forbid unauthorised downloads. For karaoke sites, sign in and pay on the site yourself: Soprano does not save any password. Whoever uses the program is responsible for what they download.
+
+## Privacy
+
+There are no accounts and no statistics.
+
+The internet is used only for:
+
+- GitHub: updates and the programs downloaded on the first start.
+- YouTube and the sites you choose.
+- LRCLIB: lyrics.
+- iTunes and Deezer: album covers.
+
+The phone queue works only on your own local Wi-Fi.
+
+## Known limits
+
+- Lyrics from LRCLIB usually have a time only for each line. Inside a line, the highlight moves at an even pace.
+- Sync lyrics… (lyrics without times, synced with AI) is not in the portable version.
+- Windows only.
+
+## For developers
+
+From PowerShell:
+
+```powershell
+git clone https://github.com/GuZe96/karaoke-famiglia.git
+cd karaoke-famiglia
+py -3.12 -m venv .venv
+.\.venv\Scripts\python -m pip install -e ".[dev]" PyInstaller==6.22.3
+.\.venv\Scripts\python -m karaoke
+.\.venv\Scripts\python -m pytest
+installer\build.ps1
+```
+
+- `installer\build.ps1` builds the portable version in the `release\` folder.
+- FFmpeg must be in the PATH: `winget install Gyan.FFmpeg`.
+- `libmpv-2.dll` goes in the `vendor\` folder. It is not in git: download the `mpv-dev-x86_64` package from [mpv-winbuild releases](https://github.com/zhongfly/mpv-winbuild/releases).
+- The code and the comments are in Italian. The interface texts are translated in `src/karaoke/i18n.py`.
+- Design: [docs/project-design.md](docs/project-design.md). Full specification (in Italian): [docs/progetto-karaoke.md](docs/progetto-karaoke.md).
+
+## License
+
+GPL-3.0-or-later, see the [LICENSE](LICENSE) file. The program includes pedalboard, which is under GPLv3, so the whole program is released under the GPL.
+
+Third-party components:
+
+- Qt / PySide6 (LGPL/GPL): [qt.io](https://www.qt.io/qt-for-python)
+- mpv (GPL): [mpv.io](https://mpv.io)
+- FFmpeg (GPL): [ffmpeg.org](https://ffmpeg.org)
+- Deno (MIT): [deno.com](https://deno.com)
+- yt-dlp (Unlicense): [github.com/yt-dlp/yt-dlp](https://github.com/yt-dlp/yt-dlp)
+- python-mpv: [github.com/jaseg/python-mpv](https://github.com/jaseg/python-mpv)
+- sounddevice: [python-sounddevice.readthedocs.io](https://python-sounddevice.readthedocs.io)
+- numpy: [numpy.org](https://numpy.org)
+- qrcode: [github.com/lincolnloop/python-qrcode](https://github.com/lincolnloop/python-qrcode)
+- pedalboard (GPLv3): [github.com/spotify/pedalboard](https://github.com/spotify/pedalboard)

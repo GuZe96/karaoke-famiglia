@@ -285,3 +285,13 @@ def test_failed_download_can_be_retried_or_removed(qtbot, lib):
 def test_video_format_caps_height():
     from karaoke.downloads.ytdlp_backend import video_format
     assert "height<=1080" in video_format(1080) and "height" not in video_format(0)
+
+
+def test_lyrics_of_the_same_length_come_first():
+    """Il primo risultato di LRCLIB può essere di un'altra versione: i suoi tempi non andrebbero a tempo."""
+    from karaoke.lyrics import lrclib
+    r = [lrclib.LrcResult(1, "V", "A", "", 180, "", "testo"), lrclib.LrcResult(2, "V", "A", "", 245, "[00:01.00]live", ""),
+         lrclib.LrcResult(3, "V", "A", "", 201, "[00:01.00]giusto", ""), lrclib.LrcResult(4, "V", "A", "", None, "[00:01.00]?", "")]
+    assert [x.id for x in lrclib.by_duration(r, 200.4)] == [3, 2, 4, 1]
+    assert lrclib.by_duration(r, 0) == r
+    assert lrclib.fits(r[2], 200.4) and not lrclib.fits(r[1], 200.4) and lrclib.fits(r[3], 200.4)

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal
 
+from karaoke.i18n import tr
 from karaoke.downloads.ytdlp_backend import Cancelled, DownloadError, Downloader, friendly_error
 from karaoke.importer.importer import import_paths
 from karaoke.library.db import DONE, ERROR, QUEUED, RUNNING, TODO, Library
@@ -122,14 +123,14 @@ class DownloadManager(QObject):
         self._discard = False
         self.library.wish_set(w.id, status=RUNNING, message="")
         self.changed.emit()
-        self.event.emit(f"Scarico: {w.label}")
+        self.event.emit(tr("Scarico: {}", w.label))
         job_dir = self.work_dir / str(w.id)
         base = _clean(w.label)
         try:
             file = self.downloader.download(
                 w.url, job_dir, base, lambda f, t: self.progress.emit(w.id, f, t), lambda: self._cancel_current,
                 fmt=w.fmt, height=w.height)
-            self.progress.emit(w.id, 1.0, "importo in libreria…")
+            self.progress.emit(w.id, 1.0, tr("importo in libreria…"))
             final = job_dir / f"{base}{file.suffix}"
             if file != final:
                 file.rename(final)
@@ -139,29 +140,29 @@ class DownloadManager(QObject):
                 # titolo e artista scelti nella lista, non quelli del video
                 self.library.update_song(sid, w.title, w.artist, "", "")
                 self.library.wish_set(w.id, status=DONE, message="", song_id=sid)
-                self.event.emit(f"Pronto: {w.label}")
+                self.event.emit(tr("Pronto: {}", w.label))
                 self.imported.emit(w.id, sid)
             elif rep.duplicates:
-                self.library.wish_set(w.id, status=DONE, message="già in libreria")
-                self.event.emit(f"Già in libreria: {w.label}")
+                self.library.wish_set(w.id, status=DONE, message=tr("già in libreria"))
+                self.event.emit(tr("Già in libreria: {}", w.label))
             else:
-                raise DownloadError((rep.errors or rep.skipped or ["file non importabile"])[0])
+                raise DownloadError((rep.errors or rep.skipped or [tr("file non importabile")])[0])
             shutil.rmtree(job_dir, ignore_errors=True)
         except Cancelled:
             if self._discard:
                 shutil.rmtree(job_dir, ignore_errors=True)
                 self.library.wish_set(w.id, status=TODO, message="annullato")
-                self.event.emit(f"Annullato: {w.label}")
+                self.event.emit(tr("Annullato: {}", w.label))
             else:  # pausa: il parziale resta e il brano torna in coda
-                self.library.wish_set(w.id, status=QUEUED, message="in pausa")
-                self.event.emit(f"In pausa: {w.label}")
+                self.library.wish_set(w.id, status=QUEUED, message=tr("in pausa"))
+                self.event.emit(tr("In pausa: {}", w.label))
         except DownloadError as e:
             self.library.wish_set(w.id, status=ERROR, message=str(e))
-            self.event.emit(f"Errore: {w.label}: {e}")
+            self.event.emit(tr("Errore: {}: {}", w.label, e))
         except Exception as e:  # nessun errore deve fermare la coda
             msg = friendly_error(e)
             self.library.wish_set(w.id, status=ERROR, message=msg)
-            self.event.emit(f"Errore: {w.label}: {msg}")
+            self.event.emit(tr("Errore: {}: {}", w.label, msg))
         finally:
             self.current_id = None
             self.changed.emit()

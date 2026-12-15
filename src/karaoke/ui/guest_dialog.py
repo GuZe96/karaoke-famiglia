@@ -4,6 +4,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QVBoxLayout
 
+from karaoke.i18n import tr
 from karaoke.ui.qr_widget import QrWidget
 from karaoke.web.guest_server import GuestServer
 
@@ -12,7 +13,7 @@ class GuestDialog(QDialog):
     def __init__(self, server: GuestServer, parent=None):
         super().__init__(parent)
         self.server = server
-        self.setWindowTitle("Coda da cellulare")
+        self.setWindowTitle(tr("Coda da cellulare"))
         self.resize(420, 560)
         v = QVBoxLayout(self)
         self.info = QLabel("")
@@ -24,7 +25,7 @@ class GuestDialog(QDialog):
         self.url.setObjectName("muted")
         self.toggle = QPushButton("")
         self.toggle.setObjectName("primary")
-        close = QPushButton("Chiudi")
+        close = QPushButton(tr("Chiudi"))
         row = QHBoxLayout()
         row.addWidget(self.toggle)
         row.addWidget(close)
@@ -43,21 +44,19 @@ class GuestDialog(QDialog):
             try:
                 self.server.start()
             except OSError as e:
-                self.info.setText(f"Non riesco ad accendere il servizio: {e}")
+                self.info.setText(tr("Non riesco ad accendere il servizio: {}", e))
                 return
         self.refresh()
 
     def refresh(self) -> None:
         if self.server.running:
             u = self.server.url()
-            self.info.setText("Gli ospiti inquadrano il QR (stesso Wi-Fi di questo PC), scrivono il nome e scelgono "
-                              "il brano. Possono solo cercare e mettere in coda.")
+            self.info.setText(tr("Gli ospiti inquadrano il QR (stesso Wi-Fi di questo PC), scrivono il nome e scelgono il brano. Possono solo cercare e mettere in coda."))
             self.qr.set_text(u)
             self.url.setText(u)
-            self.toggle.setText("Spegni")
+            self.toggle.setText(tr("Spegni"))
         else:
-            self.info.setText("Spento. Quando lo accendi, gli ospiti sul tuo Wi-Fi potranno mettere brani in coda "
-                              "dal telefono. Windows può chiedere di consentire la rete: scegli «reti private».")
+            self.info.setText(tr("Spento. Quando lo accendi, gli ospiti sul tuo Wi-Fi potranno mettere brani in coda dal telefono. Windows può chiedere di consentire la rete: scegli «reti private»."))
             self.qr.set_text("")
             self.url.setText("")
-            self.toggle.setText("Accendi")
+            self.toggle.setText(tr("Accendi"))

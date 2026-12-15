@@ -34,7 +34,7 @@ def paint_background(p: QPainter, w: int, h: int, mode: str, t: float, bg1: QCol
         p.fillRect(0, 0, w, h, QColor(0, 0, 0, 120))  # scurisce: il testo deve restare leggibile
     elif mode == "aurora":
         r = max(w, h) * 0.6
-        for i, col in enumerate((accent, bg2.lighter(220), bg1.lighter(260))):
+        for i, col in enumerate((bg1.lighter(135), bg2.darker(230), bg1.darker(160))):  # mai chiari: sopra c'è testo bianco
             ph = t * (0.18 + 0.07 * i) + i * 2.1
             c = QPointF(w * (0.5 + 0.38 * math.sin(ph)), h * (0.5 + 0.35 * math.cos(ph * 1.3 + i)))
             rg = QRadialGradient(c, r)

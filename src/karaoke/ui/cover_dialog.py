@@ -8,6 +8,7 @@ from PySide6.QtGui import QIcon, QImage, QPixmap
 from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QListView,
                                QListWidget, QListWidgetItem, QPushButton, QVBoxLayout)
 
+from karaoke.i18n import tr
 from karaoke.library import covers
 from karaoke.ui.downloads_tab import Task
 
@@ -17,7 +18,7 @@ _running: set = set()  # un QThread distrutto mentre gira chiude l'app: resta qu
 class CoverDialog(QDialog):
     def __init__(self, query: str, parent=None, search_fn=None, download_fn=None):
         super().__init__(parent)
-        self.setWindowTitle("Cambia copertina")
+        self.setWindowTitle(tr("Cambia copertina"))
         self.resize(720, 560)
         self._search_fn = search_fn or covers.candidates
         self._download_fn = download_fn or covers.download
@@ -26,7 +27,7 @@ class CoverDialog(QDialog):
         v = QVBoxLayout(self)
         top = QHBoxLayout()
         self.query = QLineEdit(query)
-        self.go = QPushButton("Cerca")
+        self.go = QPushButton(tr("Cerca"))
         self.go.setAutoDefault(False)
         top.addWidget(self.query, 1)
         top.addWidget(self.go)
@@ -44,10 +45,10 @@ class CoverDialog(QDialog):
         v.addWidget(self.msg)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         self.ok = bb.button(QDialogButtonBox.Ok)
-        self.ok.setText("Usa questa")
-        bb.button(QDialogButtonBox.Cancel).setText("Annulla")
-        self.file_btn = bb.addButton("Da file…", QDialogButtonBox.ActionRole)
-        self.remove_btn = bb.addButton("Togli copertina", QDialogButtonBox.DestructiveRole)
+        self.ok.setText(tr("Usa questa"))
+        bb.button(QDialogButtonBox.Cancel).setText(tr("Annulla"))
+        self.file_btn = bb.addButton(tr("Da file…"), QDialogButtonBox.ActionRole)
+        self.remove_btn = bb.addButton(tr("Togli copertina"), QDialogButtonBox.DestructiveRole)
         bb.accepted.connect(self.use_selected)
         bb.rejected.connect(self.reject)
         v.addWidget(bb)
@@ -68,7 +69,7 @@ class CoverDialog(QDialog):
     def run_search(self) -> None:
         self._seq += 1
         seq, query = self._seq, self.query.text()
-        self.msg.setText("Cerco…")
+        self.msg.setText(tr("Cerco…"))
 
         def done(res, err):
             if seq == self._seq:
@@ -87,7 +88,7 @@ class CoverDialog(QDialog):
             self.list.addItem(it)
         if self.list.count():
             self.list.setCurrentRow(0)
-        self.msg.setText(err or ("" if self.list.count() else "Niente trovato: prova a cambiare le parole."))
+        self.msg.setText(err or ("" if self.list.count() else tr("Niente trovato: prova a cambiare le parole.")))
 
     def use_selected(self) -> None:
         it = self.list.currentItem()
@@ -95,7 +96,7 @@ class CoverDialog(QDialog):
             return
         url = it.data(Qt.UserRole)
         self.ok.setEnabled(False)
-        self.msg.setText("Scarico la copertina…")
+        self.msg.setText(tr("Scarico la copertina…"))
 
         def done(data, err):
             self.ok.setEnabled(True)
@@ -103,11 +104,11 @@ class CoverDialog(QDialog):
                 if self.isVisible():  # annullata nel frattempo: non si salva
                     self._finish(data)
             else:
-                self.msg.setText(err or "Non sono riuscito a scaricarla.")
+                self.msg.setText(err or tr("Non sono riuscito a scaricarla."))
         self._run(lambda: self._download_fn(url), done)
 
     def from_file(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Copertina", "", "Immagini (*.jpg *.jpeg *.png *.webp *.bmp)")
+        path, _ = QFileDialog.getOpenFileName(self, tr("Copertina"), "", tr("Immagini ({})", "*.jpg *.jpeg *.png *.webp *.bmp"))
         if not path:
             return
         try:
@@ -115,7 +116,7 @@ class CoverDialog(QDialog):
         except OSError:
             data = b""
         if QImage.fromData(data).isNull():
-            self.msg.setText("Non riesco a usare questa immagine.")
+            self.msg.setText(tr("Non riesco a usare questa immagine."))
         else:
             self._finish(data)
 

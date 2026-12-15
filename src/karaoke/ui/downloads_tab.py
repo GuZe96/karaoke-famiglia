@@ -6,10 +6,11 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 from PySide6.QtCore import QSize, QThread, Qt, Signal
-from PySide6.QtGui import QPixmap
+from PySide6.QtGui import QColor, QPainter, QPixmap
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QProgressBar, QPushButton, QVBoxLayout, QWidget)
 
+from karaoke.i18n import tr
 from karaoke.downloads.ytdlp_backend import (DownloadError, Downloader, SearchResult, is_youtube_url,
                                              update_downloader)
 from karaoke.importer.importer import parse_name
@@ -17,6 +18,8 @@ from karaoke.jobs.download_manager import DownloadManager
 from karaoke.library import covers
 from karaoke.library.db import DONE, ERROR, QUEUED, RUNNING, TODO, Library, make_key
 from karaoke.lyrics import lrclib
+from karaoke.lyrics.media import duration
+from karaoke.ui.theme import MUTED
 from karaoke.sites.sites import Site, sites_from_settings, sites_to_settings, validate_site
 
 HEIGHT = 1080  # il video si scarica alla migliore qualità fino a questa
@@ -69,13 +72,13 @@ def _thumbs(urls: list[str]) -> dict[str, bytes]:
 class AddSiteDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Aggiungi sito")
+        self.setWindowTitle(tr("Aggiungi sito"))
         f = QFormLayout(self)
         self.name, self.url, self.search = QLineEdit(), QLineEdit("https://"), QLineEdit("https://")
         self.search.setPlaceholderText("https://sito.it/cerca?q={titolo}")
-        f.addRow("Nome", self.name)
-        f.addRow("Indirizzo del sito", self.url)
-        f.addRow("Indirizzo di ricerca (con {titolo})", self.search)
+        f.addRow(tr("Nome"), self.name)
+        f.addRow(tr("Indirizzo del sito"), self.url)
+        f.addRow(tr("Indirizzo di ricerca (con {titolo})"), self.search)
         self.err = QLabel("")
         f.addRow(self.err)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
@@ -99,21 +102,44 @@ class ConfirmDialog(QDialog):
 
     def __init__(self, artist: str, title: str, fmt: str, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Scarica video (MP4)" if fmt == "video" else "Scarica solo audio (MP3)")
+        self.setWindowTitle(tr("Scarica video (MP4)") if fmt == "video" else tr("Scarica solo audio (MP3)"))
         self.setMinimumWidth(420)
         f = QFormLayout(self)
         self.artist, self.title = QLineEdit(artist), QLineEdit(title)
-        f.addRow("Artista", self.artist)
-        f.addRow("Titolo", self.title)
+        f.addRow(tr("Artista"), self.artist)
+        f.addRow(tr("Titolo"), self.title)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         ok = bb.button(QDialogButtonBox.Ok)
-        ok.setText("Scarica")
-        bb.button(QDialogButtonBox.Cancel).setText("Annulla")
+        ok.setText(tr("Scarica"))
+        bb.button(QDialogButtonBox.Cancel).setText(tr("Annulla"))
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         f.addRow(bb)
         self.title.textChanged.connect(lambda t: ok.setEnabled(bool(t.strip())))
         ok.setEnabled(bool(title.strip()))
+
+
+class EmptyList(QListWidget):
+    """Elenco che, da vuoto, dice cosa ci comparirà."""
+
+    def __init__(self, hint: str):
+        super().__init__()
+        self._hint = hint
+        self.setSelectionMode(QListWidget.NoSelection)
+
+    def hint(self) -> str:
+        return self._hint
+
+    def set_hint(self, hint: str) -> None:
+        self._hint = hint
+        self.viewport().update()
+
+    def paintEvent(self, ev) -> None:
+        super().paintEvent(ev)
+        if not self.count():
+            p = QPainter(self.viewport())
+            p.setPen(QColor(MUTED))
+            p.drawText(self.viewport().rect(), Qt.AlignCenter | Qt.TextWordWrap, self._hint)
 
 
 class ResultRow(QWidget):
@@ -141,7 +167,7 @@ class ResultRow(QWidget):
         h.addLayout(text, 1)
         self.video_btn, self.mp3_btn = QPushButton("Video"), QPushButton("MP3")
         for b, fmt in ((self.video_btn, "video"), (self.mp3_btn, "mp3")):
-            b.setAccessibleName(f"Scarica {b.text()}: {result.title}")
+            b.setAccessibleName(tr("Scarica {}: {}", b.text(), result.title))
             b.clicked.connect(lambda _c=False, f=fmt: self.chosen.emit(f))
             h.addWidget(b)
 
@@ -167,7 +193,7 @@ class DownloadRow(QWidget):
         h.addWidget(self.state, 2)
         self.buttons: dict[str, QPushButton] = {}
         active = item.status in (QUEUED, RUNNING)
-        todo = () if item.status == DONE else (("Annulla", cancel),) if active else (("Riprova", retry), ("Togli", remove))
+        todo = () if item.status == DONE else ((tr("Annulla"), cancel),) if active else ((tr("Riprova"), retry), (tr("Togli"), remove))
         for text, fn in todo:
             b = QPushButton(text)
             b.clicked.connect(lambda _c=False, f=fn, i=item.id: f(i))
@@ -201,8 +227,8 @@ class DownloadsTab(QWidget):
         self.query = QLineEdit()
         self.query.setObjectName("bigsearch")
         self.query.setMinimumHeight(48)
-        self.query.setPlaceholderText("Cerca un brano o incolla un link di YouTube")
-        self.go_btn = QPushButton("Cerca")
+        self.query.setPlaceholderText(tr("Cerca un brano o incolla un link di YouTube"))
+        self.go_btn = QPushButton(tr("Cerca"))
         self.go_btn.setObjectName("primary")
         self.go_btn.setMinimumHeight(48)
         top.addWidget(self.query, 1)
@@ -210,39 +236,37 @@ class DownloadsTab(QWidget):
         v.addLayout(top)
 
         row = QHBoxLayout()
-        self.show_label = QLabel("Mostra:")
+        self.show_label = QLabel(tr("Mostra:"))
         self.show_combo = QComboBox()
-        self.show_combo.addItem("Versione karaoke", "karaoke")
-        self.show_combo.addItem("Originale", "original")
+        self.show_combo.addItem(tr("Versione karaoke"), "karaoke")
+        self.show_combo.addItem(tr("Originale"), "original")
         self.show_label.setBuddy(self.show_combo)
         row.addWidget(self.show_label)
         row.addWidget(self.show_combo)
         row.addStretch(1)
         v.addLayout(row)
-        self.results = QListWidget()
-        self.results.setSelectionMode(QListWidget.NoSelection)
+        self.results = EmptyList(tr("Scrivi un titolo e premi Cerca: qui scegli la versione da scaricare."))
         v.addWidget(self.results, 3)
 
-        h = QLabel("In scaricamento")
+        h = QLabel(tr("In scaricamento"))
         h.setObjectName("heading")
         v.addWidget(h)
-        self.downloads = QListWidget()
-        self.downloads.setSelectionMode(QListWidget.NoSelection)
+        self.downloads = EmptyList(tr("Nessun brano in scaricamento."))
         v.addWidget(self.downloads, 2)
 
         foot = QHBoxLayout()
         self.site_combo = QComboBox()
-        self.site_btn = QPushButton("Cerca sul sito")
-        self.add_site_btn = QPushButton("Aggiungi sito…")
-        self.update_btn = QPushButton("Aggiorna downloader")
-        for w in (QLabel("Siti karaoke:"), self.site_combo, self.site_btn, self.add_site_btn):
+        self.site_btn = QPushButton(tr("Cerca sul sito"))
+        self.add_site_btn = QPushButton(tr("Aggiungi sito…"))
+        self.update_btn = QPushButton(tr("Aggiorna downloader"))
+        for w in (QLabel(tr("Siti karaoke:")), self.site_combo, self.site_btn, self.add_site_btn):
             foot.addWidget(w)
         foot.addStretch(1)
         foot.addWidget(self.update_btn)
         v.addLayout(foot)
         # nell'app installata non c'è pip: si aggiorna ricostruendo il programma
         self.update_btn.setVisible(not getattr(sys, "frozen", False))
-        self.msg = QLabel(LEGAL)
+        self.msg = QLabel(tr(LEGAL))
         self.msg.setObjectName("muted")
         self.msg.setWordWrap(True)
         v.addWidget(self.msg)
@@ -287,11 +311,11 @@ class DownloadsTab(QWidget):
             return
         link = is_youtube_url(text)
         if not link and "://" in text:
-            self.say("Il link non sembra di YouTube. Per gli altri siti usa «Cerca sul sito».")
+            self.say(tr("Il link non sembra di YouTube. Per gli altri siti usa «Cerca sul sito»."))
             return
         self._seq += 1
         seq = self._seq
-        self.say("Cerco…")
+        self.say(tr("Cerco…"))
 
         def work():
             if link:
@@ -309,14 +333,14 @@ class DownloadsTab(QWidget):
             if seq != self._seq:  # nel frattempo è partita un'altra ricerca
                 return
             if err or res is None:
-                self.say(err or "Ricerca non riuscita.")
+                self.say(err or tr("Ricerca non riuscita."))
                 return
             self._found, self._thumbs = res
             self.show_label.setVisible(not link)
             self.show_combo.setVisible(not link)
             self.show_combo.setCurrentIndex(0)
             self._fill_results()
-            self.msg.setText(LEGAL if any(self._found.values()) else "Nessun risultato.")
+            self.msg.setText(tr(LEGAL) if any(self._found.values()) else tr("Nessun risultato."))
         self._run(work, done)
 
     def _fill_results(self) -> None:
@@ -342,7 +366,7 @@ class DownloadsTab(QWidget):
             key = make_key(artist, title)
             old = next((w for w in self.library.wish_list() if w.key == key), None)
             if old is None or self.library.has_key(key) or old.status in (QUEUED, RUNNING):
-                self.say(f"Non scaricato: {why}.")
+                self.say(tr("Non scaricato: {}.", why))
                 return
             wid = old.id
             self.library.wish_set(wid, url=result.url, status=TODO, message="", title=title, artist=artist)
@@ -352,7 +376,7 @@ class DownloadsTab(QWidget):
         if original:
             self._originals.add(wid)
         self.manager.enqueue([wid])
-        self.say("In coda: scarico un brano alla volta.")
+        self.say(tr("In coda: scarico un brano alla volta."))
 
     def _imported(self, wid: int, song_id: int) -> None:
         self.library_changed.emit()
@@ -362,19 +386,24 @@ class DownloadsTab(QWidget):
 
         def work():
             want = covers.norm(song.artist)
-            for r in lrclib.search(f"{song.artist} {song.title}"):
+            media = self.library.media_path(song)
+            seconds = duration(media)
+            for r in lrclib.by_duration(lrclib.search(f"{song.artist} {song.title}"), seconds):
                 got = covers.norm(r.artist)
                 if covers.norm(r.title) == covers.norm(song.title) and (not want or (got and (want in got or got in want))):
-                    lrclib.save_for_song(self.library.media_path(song), r)
-                    return r.has_sync
+                    lrclib.save_for_song(media, r)
+                    return r.has_sync, lrclib.fits(r, seconds)
             return None
 
-        def done(synced, err):
+        def done(res, err):
+            synced, fits = res or (None, True)
             if synced is None:
-                self.say(err or f"{song.label}: testo non trovato. Clic destro sul brano, «Cerca testo…».")
+                self.say(err or tr("{}: testo non trovato. Clic destro sul brano, «Cerca testo…».", song.label))
             else:
-                self.say(f"{song.label}: testo trovato." if synced else
-                         f"{song.label}: testo senza tempi, serve «Sincronizza testo…».")
+                self.say(tr("{}: testo trovato.", song.label) if synced and fits else
+                         tr("{}: testo trovato, ma di una versione di durata diversa. Se non va a tempo scegline un altro con "
+                            "«Cerca testo…».", song.label) if synced else
+                         tr("{}: testo senza tempi, serve «Sincronizza testo…».", song.label))
                 self.library_changed.emit()
         self._run(work, done)
 
@@ -385,7 +414,7 @@ class DownloadsTab(QWidget):
             if not w.url or (w.status == DONE and w.id not in self._session):
                 continue
             fraction, progress = self._progress.get(w.id, (0.0, ""))
-            note = progress if w.status == RUNNING and progress else w.message or STATUS_TEXT.get(w.status, w.status)
+            note = progress if w.status == RUNNING and progress else tr(w.message) if w.message else tr(STATUS_TEXT.get(w.status, w.status))
             row = DownloadRow(w, note, fraction, self.manager.cancel, self.retry, self.remove)
             it = QListWidgetItem()
             it.setSizeHint(QSize(0, max(row.sizeHint().height(), 68)))
@@ -432,16 +461,16 @@ class DownloadsTab(QWidget):
             from karaoke.ui.site_browser import SiteBrowser
             self.browser = SiteBrowser(self.library, site, "" if is_youtube_url(query) else query, self)
         except Exception as e:  # WebEngine non disponibile
-            self.say(f"Browser interno non disponibile: {e}")
+            self.say(tr("Browser interno non disponibile: {}", e))
             return
         self.browser.imported.connect(lambda rep: rep.imported and self.library_changed.emit())
         self.browser.show()
 
     def update_dl(self) -> None:
-        self.say("Aggiorno il downloader…")
+        self.say(tr("Aggiorno il downloader…"))
         self.update_btn.setEnabled(False)
 
         def done(ver, err):
             self.update_btn.setEnabled(True)
-            self.say(err or f"Downloader aggiornato (yt-dlp {ver}).")
+            self.say(err or tr("Downloader aggiornato (yt-dlp {}).", ver))
         self._run(update_downloader, done)

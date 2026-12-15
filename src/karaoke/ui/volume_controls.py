@@ -4,9 +4,10 @@ from __future__ import annotations
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtWidgets import QCheckBox, QGridLayout, QLabel, QPushButton, QSizePolicy, QSlider, QWidget
 
+from karaoke.i18n import tr
 from karaoke.ui.icons import icon
 
-MUTED_RED = "#ff4d4d"
+MUTED_RED = "#b3121a"
 
 
 class VolumeControls(QWidget):
@@ -19,25 +20,26 @@ class VolumeControls(QWidget):
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setVerticalSpacing(2)
         self.base, self.mic = QSlider(Qt.Horizontal), QSlider(Qt.Horizontal)
-        for row, (text, mine, main) in enumerate((("Musica", self.base, base), ("Microfono", self.mic, mic))):
+        for row, (text, name, mine, main) in enumerate(((tr("Musica"), tr("Volume musica"), self.base, base),
+                                                        (tr("Microfono"), tr("Volume microfono"), self.mic, mic))):
             label = QLabel(text)
             label.setObjectName("muted")
             mine.setRange(main.minimum(), main.maximum())
             mine.setValue(main.value())
             mine.setFixedWidth(100)
-            mine.setAccessibleName(f"Volume {text.lower()}")
+            mine.setAccessibleName(name)
             mine.valueChanged.connect(main.setValue)
             main.valueChanged.connect(mine.setValue)
             grid.addWidget(label, row, 0)
             grid.addWidget(mine, row, 1)
         self.mute = QPushButton()  # solo l'icona: microfono; rosso e barrato = muto
         self.mute.setCheckable(True)
-        self.mute.setToolTip("Muto microfono")
-        self.mute.setAccessibleName("Muto microfono")
+        self.mute.setToolTip(tr("Muto microfono"))
+        self.mute.setAccessibleName(tr("Muto microfono"))
         self.mute.setIconSize(QSize(28, 28))
         self.mute.setStyleSheet("QPushButton, QPushButton:checked { border: none; background: transparent; padding: 4px; }"
                                 "QPushButton:focus { background: rgba(127, 127, 127, 60); border-radius: 8px; }")
-        self._color = "#ffffff"
+        self._color = "#141414"
         self.mute.toggled.connect(self._draw_mute)
         self.mute.setChecked(mute.isChecked())
         self.mute.toggled.connect(mute.setChecked)

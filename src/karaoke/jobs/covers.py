@@ -6,6 +6,7 @@ import time
 
 from PySide6.QtCore import QObject, Signal
 
+from karaoke.i18n import tr
 from karaoke.library import covers
 
 PAUSE = 3.0  # iTunes accetta circa 20 ricerche al minuto
@@ -48,10 +49,10 @@ class CoverFetcher(QObject):
                 else:
                     missing += 1
             except OSError:
-                error = " Ricerca interrotta: nessuna connessione o servizio occupato, riprova più tardi."
+                error = " " + tr("Ricerca interrotta: nessuna connessione o servizio occupato, riprova più tardi.")
                 with self._lock:
                     self._todo.clear()
-        self._emit(self.finished, f"Copertine: {found} trovate, {missing} non trovate.{error}")
+        self._emit(self.finished, tr("Copertine: {} trovate, {} non trovate.", found, missing) + error)
 
     def _emit(self, signal, *args) -> None:
         try:

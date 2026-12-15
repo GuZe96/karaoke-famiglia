@@ -11,6 +11,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from karaoke.i18n import tr
+
 SONGS_DIR = "songs"
 DB_NAME = "karaoke.db"
 META_NAME = "meta.json"
@@ -266,12 +268,12 @@ class Library:
         title, artist = title.strip(), artist.strip()
         key = make_key(artist, title)
         if not title or not key:
-            return None, "titolo vuoto"
+            return None, tr("titolo vuoto")
         with self._lock:
             if self.has_key(key):
-                return None, "già in libreria"
+                return None, tr("già in libreria")
             if self._db.execute("SELECT 1 FROM wishlist WHERE key=?", (key,)).fetchone():
-                return None, "già nella lista"
+                return None, tr("già nella lista")
             cur = self._db.execute("INSERT INTO wishlist(key,title,artist,url,added) VALUES(?,?,?,?,?)",
                                    (key, title, artist, url.strip(), time.time()))
             self._db.commit()

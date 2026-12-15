@@ -6,6 +6,8 @@ import sounddevice as sd
 
 from .effects import MicProcessor
 
+from karaoke.i18n import tr
+
 MAX_MICS = 4
 
 
@@ -15,7 +17,7 @@ class MicEngine:
                  volume: float = 0.6, reverb: float = 0.25, muted: bool = False,
                  gate: float = 0.0, feedback: bool = False):
         if not 1 <= len(input_channels) <= MAX_MICS:
-            raise ValueError(f"da 1 a {MAX_MICS} ingressi")
+            raise ValueError(tr("da 1 a {} ingressi", MAX_MICS))
         self.input_device = input_device
         self.output_device = output_device
         self.input_channels = tuple(input_channels)

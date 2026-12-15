@@ -55,3 +55,16 @@ def test_pitch_and_speed_do_not_break_playback(sample):
         assert not p._get("af")
     finally:
         p.shutdown()
+
+
+def test_load_after_mpv_core_died(sample):
+    p = MpvPlayer(ao="null")
+    try:
+        p.load(str(sample), video=False)
+        p._mpv.command("quit")
+        assert wait(lambda: p._mpv.core_shutdown)
+        p.pause(); p.toggle(); p.stop(); p.seek(1); p.set_volume(50); p.set_pitch(1)  # nessuna eccezione
+        p.load(str(sample), video=False)
+        assert wait(lambda: p.position() > 0.3)
+    finally:
+        p.shutdown()

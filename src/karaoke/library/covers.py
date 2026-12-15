@@ -12,9 +12,12 @@ from pathlib import Path
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage
 
+from karaoke import __version__
+from karaoke.i18n import tr
+
 API = "https://itunes.apple.com/search"
 DEEZER = "https://api.deezer.com/search"
-UA = "KaraokeFamiglia/0.1"
+UA = f"Soprano/{__version__}"
 NAME = "cover.jpg"
 MAX_BYTES = 5 * 1024 * 1024
 
@@ -70,7 +73,7 @@ def candidates(query: str, get=None) -> list[tuple[str, bytes, str]]:
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             failed += 1  # una fonte guasta non ferma l'altra
     if failed == 2:
-        raise OSError("Nessuna connessione, o servizi occupati: riprova più tardi.")
+        raise OSError(tr("Nessuna connessione, o servizi occupati: riprova più tardi."))
     wanted = f" {norm(query)} "
 
     def other_artist(hit) -> bool:

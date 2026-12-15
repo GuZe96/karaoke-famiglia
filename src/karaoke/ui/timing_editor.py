@@ -8,6 +8,7 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (QDialog, QDoubleSpinBox, QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton,
                                QTableWidget, QTableWidgetItem, QVBoxLayout)
 
+from karaoke.i18n import tr
 from karaoke.lyrics import editor_model as em
 from karaoke.lyrics.media import read_text_guess
 
@@ -17,7 +18,7 @@ class TimingEditor(QDialog):
 
     def __init__(self, player, media_path: Path, lrc_path: Path, parent=None):
         super().__init__(parent)
-        self.setWindowTitle(f"Editor dei tempi — {lrc_path.stem}")
+        self.setWindowTitle(tr("Editor dei tempi — {}", lrc_path.stem))
         self.resize(720, 560)
         self.player, self.media, self.lrc_path = player, media_path, lrc_path
         self.lines = em.load_lines(read_text_guess(lrc_path))
@@ -25,18 +26,17 @@ class TimingEditor(QDialog):
         self.dirty = False
 
         v = QVBoxLayout(self)
-        v.addWidget(QLabel("Riproduci, poi premi «Segna adesso» quando la riga selezionata inizia: passa alla successiva. "
-                           "Doppio clic sul testo per correggerlo."))
+        v.addWidget(QLabel(tr("Riproduci, poi premi «Segna adesso» quando la riga selezionata inizia: passa alla successiva. Doppio clic sul testo per correggerlo.")))
         self.table = QTableWidget(0, 2)
-        self.table.setHorizontalHeaderLabels(["Inizio (s)", "Testo"])
+        self.table.setHorizontalHeaderLabels([tr("Inizio (s)"), tr("Testo")])
         self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
         self.table.setSelectionBehavior(QTableWidget.SelectRows)
         self.table.setSelectionMode(QTableWidget.SingleSelection)
         v.addWidget(self.table, 1)
 
         r1 = QHBoxLayout()
-        self.play_btn, self.hear_btn = QPushButton("Play / Pausa"), QPushButton("Ascolta la riga")
-        self.mark_btn = QPushButton("Segna adesso")
+        self.play_btn, self.hear_btn = QPushButton(tr("Play / Pausa")), QPushButton(tr("Ascolta la riga"))
+        self.mark_btn = QPushButton(tr("Segna adesso"))
         self.pos_label = QLabel("0.00")
         for x in (self.play_btn, self.hear_btn, self.mark_btn, self.pos_label):
             r1.addWidget(x)
@@ -48,16 +48,16 @@ class TimingEditor(QDialog):
         self.delta.setRange(-60.0, 60.0)
         self.delta.setSingleStep(0.1)
         self.delta.setSuffix(" s")
-        self.shift_all_btn = QPushButton("Sposta tutto")
-        self.shift_from_btn = QPushButton("Sposta da questa riga in poi")
-        self.del_btn = QPushButton("Elimina riga")
-        for x in (QLabel("Sposta di"), self.delta, self.shift_all_btn, self.shift_from_btn, self.del_btn):
+        self.shift_all_btn = QPushButton(tr("Sposta tutto"))
+        self.shift_from_btn = QPushButton(tr("Sposta da questa riga in poi"))
+        self.del_btn = QPushButton(tr("Elimina riga"))
+        for x in (QLabel(tr("Sposta di")), self.delta, self.shift_all_btn, self.shift_from_btn, self.del_btn):
             r2.addWidget(x)
         r2.addStretch(1)
         v.addLayout(r2)
 
         r3 = QHBoxLayout()
-        self.save_btn, self.close_btn = QPushButton("Salva"), QPushButton("Chiudi")
+        self.save_btn, self.close_btn = QPushButton(tr("Salva")), QPushButton(tr("Chiudi"))
         r3.addStretch(1)
         r3.addWidget(self.save_btn)
         r3.addWidget(self.close_btn)
@@ -135,11 +135,11 @@ class TimingEditor(QDialog):
             shutil.copy2(self.lrc_path, bak)  # una sola copia: quella com'era prima di toccarla
         self.lrc_path.write_text(em.to_lrc(self.lines), encoding="utf-8")
         self.dirty = False
-        self.setWindowTitle(f"Editor dei tempi — {self.lrc_path.stem} (salvato)")
+        self.setWindowTitle(tr("Editor dei tempi — {} (salvato)", self.lrc_path.stem))
 
     def reject(self) -> None:  # «Chiudi», Esc e la X passano di qui
         if self.dirty:
-            answer = QMessageBox.question(self, "Editor dei tempi", "Salvare le modifiche?",
+            answer = QMessageBox.question(self, tr("Editor dei tempi"), tr("Salvare le modifiche?"),
                                           QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Save)
             if answer == QMessageBox.Cancel:
                 return

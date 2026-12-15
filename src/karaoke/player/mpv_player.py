@@ -4,6 +4,8 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from karaoke.i18n import tr
+
 VENDOR_DIR = Path(__file__).resolve().parents[3] / "vendor"
 _DLL_NAMES = ("libmpv-2.dll", "mpv-2.dll", "mpv-1.dll")
 
@@ -28,7 +30,7 @@ def _import_mpv():
         import mpv
     except OSError as e:
         raise MpvUnavailable(
-            "libmpv non trovata. Copia libmpv-2.dll nella cartella 'vendor' del progetto.") from e
+            tr("libmpv non trovata. Copia libmpv-2.dll nella cartella 'vendor' del progetto.")) from e
     return mpv
 
 
@@ -43,8 +45,11 @@ class MpvPlayer:
         self._pitch = 0
         self._speed = 1.0
 
+    def _alive(self) -> bool:
+        return self._mpv is not None and not self._mpv.core_shutdown
+
     def _ensure(self, wid: int | None):
-        if self._mpv is not None and wid == self._wid:
+        if self._alive() and wid == self._wid:
             return
         if self._mpv is not None:
             self._mpv.terminate()
@@ -74,19 +79,19 @@ class MpvPlayer:
         return default if v is None else v
 
     def play(self):
-        if self._mpv: self._mpv["pause"] = False
+        if self._alive(): self._mpv["pause"] = False
 
     def pause(self):
-        if self._mpv: self._mpv["pause"] = True
+        if self._alive(): self._mpv["pause"] = True
 
     def toggle(self):
-        if self._mpv: self._mpv["pause"] = not self._get("pause", False)
+        if self._alive(): self._mpv["pause"] = not self._get("pause", False)
 
     def stop(self):
-        if self._mpv: self._mpv.command("stop")
+        if self._alive(): self._mpv.command("stop")
 
     def seek(self, seconds: float):
-        if self._mpv: self._mpv.command("seek", seconds, "absolute")
+        if self._alive(): self._mpv.command("seek", seconds, "absolute")
 
     def position(self) -> float: return float(self._get("time-pos", 0.0))
     def duration(self) -> float: return float(self._get("duration", 0.0))
@@ -96,7 +101,7 @@ class MpvPlayer:
 
     def set_volume(self, volume: int):
         self._volume = int(volume)
-        if self._mpv: self._mpv["volume"] = self._volume
+        if self._alive(): self._mpv["volume"] = self._volume
 
     def audio_devices(self) -> list[tuple[str, str]]:
         if self._mpv is None:
@@ -105,11 +110,11 @@ class MpvPlayer:
 
     def set_audio_device(self, name: str):
         self._device = name
-        if self._mpv: self._mpv["audio-device"] = name
+        if self._alive(): self._mpv["audio-device"] = name
 
     def _apply_tempo(self) -> None:
         """Tonalità (rubberband, senza cambiare la velocità) e velocità (senza cambiare la tonalità)."""
-        if self._mpv is None:
+        if not self._alive():
             return
         self._mpv["speed"] = self._speed
         self._mpv["audio-pitch-correction"] = True

@@ -10,6 +10,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 
 
 @pytest.fixture(autouse=True)
+def italian(monkeypatch):
+    """I test leggono i testi italiani, qualunque sia la lingua del PC."""
+    monkeypatch.setattr("karaoke.i18n.system_language", lambda: "it")
+    monkeypatch.setattr("karaoke.i18n._lang", "it")
+
+
+@pytest.fixture(autouse=True)
 def no_online_covers(monkeypatch):
     """Nei test nessuna copertina si cerca su internet."""
     monkeypatch.setattr("karaoke.library.covers._get", lambda url: b"{}")

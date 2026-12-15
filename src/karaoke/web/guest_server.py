@@ -7,6 +7,7 @@ nomi e richieste hanno limiti di lunghezza e frequenza.
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import socket
 import threading
@@ -16,6 +17,7 @@ from urllib.parse import parse_qs, urlparse
 
 from PySide6.QtCore import QObject, Signal
 
+from karaoke.i18n import language, tr
 from karaoke.library.db import Library
 
 MAX_QUEUE = 100
@@ -23,48 +25,56 @@ MAX_BODY = 2048
 MIN_SECONDS_BETWEEN_ADDS = 2.0
 BASE_PORT = 8765
 
-PAGE = """<!doctype html><html lang="it"><head><meta charset="utf-8">
+PAGE = """<!doctype html><html lang="@@lang@@"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Karaoke: metti un brano in coda</title>
+<title>Soprano</title>
 <style>
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#12142b;color:#eceefc}
-header{padding:16px;font-size:20px;font-weight:700;color:#ffd23f;position:sticky;top:0;background:#12142b}
-main{padding:0 14px 90px}input{width:100%;padding:14px;border-radius:12px;border:1px solid #2a2f5c;background:#1b1e3d;
-color:#eceefc;font-size:17px;margin-bottom:10px}
-.song{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px;margin:8px 0;
-background:#1b1e3d;border-radius:12px}.t{font-weight:600}.a{font-size:13px;color:#9aa3d1}
-button{background:#ffd23f;color:#1a1530;border:0;border-radius:10px;padding:10px 14px;font-weight:700;font-size:15px}
-#msg{position:fixed;left:0;right:0;bottom:0;padding:16px;background:#2a2f5c;text-align:center;display:none}
-h2{font-size:15px;color:#9aa3d1;margin:22px 0 6px}.q{padding:6px 0;color:#cfd4f5}
+*{box-sizing:border-box}body{margin:0;font:17px/1.4 Arial,sans-serif;background:#a9161c;color:#fff}
+header{padding:14px 16px;font:900 26px/1.1 "Arial Black",Arial,sans-serif;position:sticky;top:0;background:#a9161c}
+main{padding:0 14px 90px}label{display:block;font-weight:700;margin:0 0 4px}
+input{width:100%;padding:13px;border:2px solid #3c0709;border-radius:2px;background:#fbfaf3;color:#141414;font-size:17px;
+margin-bottom:12px}input:focus,button:focus{outline:3px solid #8fd8ea}
+.song{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;margin:8px 0;
+background:#fbfaf3;color:#141414;border-bottom:4px solid #d4262c}.t{font-weight:700}.a{font-size:15px;color:#5c584c}
+button{min-height:44px;background:#d4262c;color:#fff;border:0;border-bottom:4px solid #7a0d11;border-radius:3px;
+padding:8px 16px;font-weight:700;font-size:16px}
+#msg{position:fixed;left:0;right:0;bottom:0;padding:16px;background:#8fd8ea;color:#10262c;font-weight:700;
+text-align:center;display:none}
+h2{font:900 18px/1.2 "Arial Black",Arial,sans-serif;margin:24px 0 6px}.q{padding:8px 0;border-top:1px solid #d98a8d}
 </style></head><body>
-<header>Karaoke in famiglia</header><main>
-<input id="name" placeholder="Il tuo nome" maxlength="30" autocomplete="off">
-<input id="q" placeholder="Cerca un brano o un artista…" autocomplete="off">
-<div id="list"></div><h2>In coda adesso</h2><div id="queue"></div></main><div id="msg"></div>
+<header>Soprano</header><main>
+<label for="name">@@Il tuo nome@@</label><input id="name" maxlength="30" autocomplete="off">
+<label for="q">@@Cerca un brano o un artista…@@</label><input id="q" autocomplete="off">
+<div id="list"></div><h2>@@In coda adesso@@</h2><div id="queue"></div></main><div id="msg" role="status"></div>
 <script>
 const k=new URLSearchParams(location.search).get('k')||'';
 const $=id=>document.getElementById(id);
 $('name').value=localStorage.getItem('name')||'';
 function say(t){const m=$('msg');m.textContent=t;m.style.display='block';setTimeout(()=>m.style.display='none',3000)}
 async function api(path,opt){const r=await fetch(path+(path.includes('?')?'&':'?')+'k='+encodeURIComponent(k),opt);
- if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||'Errore');return r.json()}
+ if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||'@@Errore@@');return r.json()}
 function row(parent,cls){const d=document.createElement('div');d.className=cls;parent.appendChild(d);return d}
 async function search(){try{const d=await api('/api/songs?q='+encodeURIComponent($('q').value));
  const l=$('list');l.textContent='';
  for(const s of d.songs){const r=row(l,'song'),b=row(r,'');
   row(b,'t').textContent=s.title;row(b,'a').textContent=s.artist;
-  const btn=document.createElement('button');btn.textContent='Canta';
-  btn.onclick=async()=>{const n=$('name').value.trim();if(!n){say('Scrivi prima il tuo nome');return}
+  const btn=document.createElement('button');btn.textContent='@@Canta@@';
+  btn.onclick=async()=>{const n=$('name').value.trim();if(!n){say('@@Scrivi prima il tuo nome@@');return}
    localStorage.setItem('name',n);
    try{await api('/api/queue',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({song_id:s.id,singer:n})});
-    say('Aggiunto in coda!');queue()}catch(e){say(e.message)}};
+    say('@@Aggiunto in coda!@@');queue()}catch(e){say(e.message)}};
   r.appendChild(btn)}}catch(e){say(e.message)}}
 async function queue(){try{const d=await api('/api/queue');const l=$('queue');l.textContent='';
- if(d.now){row(l,'q').textContent='Ora: '+d.now}
+ if(d.now){row(l,'q').textContent='@@Ora: @@'+d.now}
  d.queue.forEach((x,i)=>{row(l,'q').textContent=(i+1)+'. '+(x.singer||'—')+': '+x.title})}catch(e){}}
 let t;$('q').oninput=()=>{clearTimeout(t);t=setTimeout(search,250)};
 search();queue();setInterval(queue,5000);
 </script></body></html>"""
+
+
+def page() -> str:
+    """La pagina nella lingua del programma (i testi sono nostri, senza apici né HTML)."""
+    return re.sub(r"@@(.+?)@@", lambda m: language() if m.group(1) == "lang" else tr(m.group(1)), PAGE)
 
 
 def lan_ip() -> str:
@@ -130,7 +140,7 @@ class GuestServer(QObject):
             def _auth(self, qs) -> bool:
                 k = (qs.get("k") or [""])[0]
                 if not secrets.compare_digest(k.encode(), owner.token.encode()):
-                    self._json(403, {"error": "Codice non valido: rileggi il QR."})
+                    self._json(403, {"error": tr("Codice non valido: rileggi il QR.")})
                     return False
                 return True
 
@@ -140,7 +150,7 @@ class GuestServer(QObject):
                 if not self._auth(qs):
                     return
                 if u.path == "/":
-                    self._send(200, PAGE.encode(), "text/html; charset=utf-8")
+                    self._send(200, page().encode(), "text/html; charset=utf-8")
                 elif u.path == "/api/songs":
                     q = (qs.get("q") or [""])[0][:60]
                     songs = owner.library.search(q)[:60]
@@ -150,14 +160,14 @@ class GuestServer(QObject):
                     self._json(200, {"now": owner.now_text,
                                      "queue": [{"singer": q.singer, "title": q.song.label} for q in items]})
                 else:
-                    self._json(404, {"error": "Non trovato"})
+                    self._json(404, {"error": tr("Non trovato")})
 
             def do_POST(self):
                 u = urlparse(self.path)
                 if not self._auth(parse_qs(u.query)):
                     return
                 if u.path != "/api/queue":
-                    return self._json(404, {"error": "Non trovato"})
+                    return self._json(404, {"error": tr("Non trovato")})
                 try:
                     n = int(self.headers.get("Content-Length") or 0)
                     if n <= 0 or n > MAX_BODY:
@@ -165,21 +175,21 @@ class GuestServer(QObject):
                     data = json.loads(self.rfile.read(n))
                     song_id = int(data["song_id"])
                 except (ValueError, KeyError, TypeError):
-                    return self._json(400, {"error": "Richiesta non valida"})
+                    return self._json(400, {"error": tr("Richiesta non valida")})
                 ip = self.client_address[0]
                 with owner._lock:
                     now = time.monotonic()
                     if now - owner._last_add.get(ip, -99) < MIN_SECONDS_BETWEEN_ADDS:
-                        return self._json(429, {"error": "Piano, un brano alla volta!"})
+                        return self._json(429, {"error": tr("Piano, un brano alla volta!")})
                     if len(owner.library.queue_list()) >= MAX_QUEUE:
-                        return self._json(409, {"error": "La coda è piena."})
+                        return self._json(409, {"error": tr("La coda è piena.")})
                     song = owner.library.get(song_id)
                     if song is None:
-                        return self._json(404, {"error": "Brano non trovato"})
+                        return self._json(404, {"error": tr("Brano non trovato")})
                     singer = clean_name(data.get("singer", ""))
                     owner.library.queue_add(song_id, singer)
                     owner._last_add[ip] = now
-                owner.queue_changed.emit(f"Dal cellulare: {singer or '—'} ha messo in coda {song.label}")
+                owner.queue_changed.emit(tr("Dal cellulare: {} ha messo in coda {}", singer or '—', song.label))
                 self._json(200, {"ok": True})
 
         last = None
@@ -191,7 +201,7 @@ class GuestServer(QObject):
             except OSError as e:
                 last = e
         if self._httpd is None:
-            raise OSError(f"Nessuna porta libera ({last})")
+            raise OSError(tr("Nessuna porta libera ({})", last))
         self._httpd.daemon_threads = True
         threading.Thread(target=self._httpd.serve_forever, name="guest-server", daemon=True).start()
         return self.url()

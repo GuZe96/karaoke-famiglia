@@ -8,10 +8,15 @@ import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
+from karaoke import __version__
+from karaoke.i18n import tr
 from karaoke.downloads.ytdlp_backend import DownloadError
 
 API = "https://lrclib.net/api"
-UA = "KaraokeFamiglia/0.1"
+UA = f"Soprano/{__version__}"
+
+
+MAX_GAP = 4  # secondi di differenza oltre i quali il testo è forse di un'altra versione
 
 
 @dataclass(frozen=True)
@@ -42,11 +47,11 @@ def _fetch(url: str) -> list | dict:
         with urllib.request.urlopen(req, timeout=20) as r:
             return json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        raise DownloadError(f"LRCLIB ha risposto con errore {e.code}.") from e
+        raise DownloadError(tr("LRCLIB ha risposto con errore {}.", e.code)) from e
     except OSError as e:
-        raise DownloadError("Nessuna connessione a internet (o LRCLIB non risponde).") from e
+        raise DownloadError(tr("Nessuna connessione a internet (o LRCLIB non risponde).")) from e
     except ValueError as e:
-        raise DownloadError("Risposta di LRCLIB non leggibile.") from e
+        raise DownloadError(tr("Risposta di LRCLIB non leggibile.")) from e
 
 
 def parse_results(data: list) -> list[LrcResult]:
@@ -70,6 +75,18 @@ def search(query: str, fetch=_fetch) -> list[LrcResult]:
     if not q:
         return []
     return parse_results(fetch(f"{API}/search?" + urllib.parse.urlencode({"q": q})))
+
+
+def by_duration(results: list[LrcResult], seconds: float) -> list[LrcResult]:
+    """Prima i testi con i tempi, e fra questi quelli fatti per una versione lunga come il nostro brano:
+    i tempi di un'altra versione (dal vivo, radio edit…) non andrebbero a tempo."""
+    if seconds <= 0:
+        return results
+    return sorted(results, key=lambda r: (not r.has_sync, abs(r.duration - seconds) if r.duration else 1e9))
+
+
+def fits(result: LrcResult, seconds: float) -> bool:
+    return seconds <= 0 or not result.duration or abs(result.duration - seconds) <= MAX_GAP
 
 
 def save_for_song(media_path: Path, result: LrcResult) -> Path:
