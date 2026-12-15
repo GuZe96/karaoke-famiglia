@@ -111,3 +111,18 @@ def test_voice_prefixes_and_auto_duet_and_roundtrip():
     plain = parse_lrc("[00:01.00]uno\n[00:04.00]due\n[00:07.00]tre\n[00:10.00]")
     assert [ln.voice for ln in alternate_voices(plain).lines] == [1, 2, 1]
     assert alternate_voices(ly) is ly  # già con indicazioni: non si tocca
+
+
+def test_syllables_and_pauses_survive_a_round_trip():
+    """Il colore segue le sillabe e si ferma quando la voce si ferma, invece di strisciare fino alla parola dopo."""
+    from karaoke.lyrics.editor_model import shift_all, to_lrc
+    text = "[00:01.00]M: <00:01.00>al<00:02.00>tri<00:03.00> <00:08.00>due parole<00:09.00>\n"
+    ln = parse_lrc(text).lines[0]
+    assert ln.text == "altri due parole" and ln.voice == 1
+    w = ln.words[0]
+    assert (w.start, w.end) == (1.0, 3.0) and [round(w.fill(t), 2) for t in (0.5, 1.5, 2.0, 2.5, 3.0, 7.0)] == \
+        [0.0, 0.2, 0.4, 0.7, 1.0, 1.0]
+    again = parse_lrc(to_lrc([ln])).lines[0]
+    assert again.words[0] == ln.words[0]
+    assert [(x.text, x.start) for x in again.words] == [(x.text, pytest.approx(x.start, abs=0.01)) for x in ln.words]
+    assert shift_all([ln], 2.0)[0].words[0].fill(4.0) == pytest.approx(0.4)

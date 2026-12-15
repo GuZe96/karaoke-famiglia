@@ -19,7 +19,7 @@ def italian(monkeypatch):
 @pytest.fixture(autouse=True)
 def no_model(monkeypatch):
     """Nei test il modello per i tempi delle parole non si scarica."""
-    monkeypatch.setattr("karaoke.lyrics.aligner.Aligner.retime", lambda self, media, text, step, stopped: (text, 0, 1))
+    monkeypatch.setattr("karaoke.lyrics.aligner.Aligner.retime", lambda self, media, text, others, step, stopped: (text, 0, 1))
 
 
 @pytest.fixture(autouse=True)

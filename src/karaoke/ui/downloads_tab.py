@@ -386,14 +386,11 @@ class DownloadsTab(QWidget):
             return
 
         def work():
-            want = covers.norm(song.artist)
             media = self.library.media_path(song)
             seconds = duration(media)
-            for r in lrclib.by_duration(lrclib.search(f"{song.artist} {song.title}"), seconds):
-                got = covers.norm(r.artist)
-                if covers.norm(r.title) == covers.norm(song.title) and (not want or (got and (want in got or got in want))):
-                    lrclib.save_for_song(media, r)
-                    return r.has_sync, lrclib.fits(r, seconds)
+            for r in lrclib.versions(song.artist, song.title, seconds)[:1]:
+                lrclib.save_for_song(media, r)
+                return r.has_sync, lrclib.fits(r, seconds)
             return None
 
         def done(res, err):

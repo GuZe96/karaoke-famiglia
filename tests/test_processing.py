@@ -112,7 +112,7 @@ class FakeAligner:
     def __init__(self, good=1, during=lambda: None):
         self.good, self.during, self.calls = good, during, 0
 
-    def retime(self, media, text, step, stopped):
+    def retime(self, media, text, others, step, stopped):
         self.calls += 1
         self.during()
         return "[00:01.00]<00:01.00>Volare<00:02.50>\n", self.good, 2
@@ -133,7 +133,8 @@ def test_line_timed_lyrics_get_word_times_and_a_copy(qtbot, lib):
     _, ok, msg = run(qtbot, lib, s, al)
     assert ok and "1 righe su 2" in msg and "<00:01.00>" in lrc.read_text(encoding="utf-8")
     assert "Cantare" in (lrc.parent / "A - Volare.lrc.old").read_text(encoding="utf-8")
-    assert "già" in run(qtbot, lib, s, al)[2] and al.calls == 1  # fatto: non si ripete
+    assert run(qtbot, lib, s, al)[1] and al.calls == 2  # si può rifare dal menu: resta un'altra copia
+    assert (lrc.parent / "A - Volare.lrc.old2").is_file()
 
 
 def test_lyrics_stay_when_voice_is_unclear_or_file_changed(qtbot, lib):
@@ -143,3 +144,27 @@ def test_lyrics_stay_when_voice_is_unclear_or_file_changed(qtbot, lib):
     assert run(qtbot, lib, s, FakeAligner(good=0))[1] and lrc.read_text(encoding="utf-8") == "[00:01.00]Volare"
     run(qtbot, lib, s, FakeAligner(during=lambda: lrc.write_text("[00:09.00]corretto a mano", encoding="utf-8")))
     assert lrc.read_text(encoding="utf-8") == "[00:09.00]corretto a mano"
+
+
+def test_lyrics_removed_during_sync_do_not_come_back(qtbot, lib):
+    s = make_song(lib, with_txt=False)
+    lrc = lib.root / s.folder / "A - Volare.lrc"
+    lrc.write_text("[00:01.00]Volare", encoding="utf-8")
+    assert run(qtbot, lib, s, FakeAligner(during=lrc.unlink))[1] and not lrc.exists()
+
+
+def test_song_queued_while_the_worker_is_ending_is_not_forgotten(qtbot, lib):
+    s = make_song(lib)
+    m = ProcessingManager(lib, FakeRecognizer(HEARD))
+    m._loop()  # coda vuota: il lavoratore ha deciso di uscire, anche se il suo thread è ancora vivo
+    assert m._thread is None
+    with qtbot.waitSignal(m.finished, timeout=5000):
+        m.prepare(s.id)
+
+
+def test_few_lines_after_moving_the_lyrics_are_not_trusted(monkeypatch):
+    from karaoke.lyrics import aligner, word_timing
+    text = "\n".join(f"[00:{i:02d}.00]riga numero {i}" for i in range(10, 18))
+    monkeypatch.setattr(word_timing, "time_lines", lambda lines, logp, vocab: (lines, 1))
+    monkeypatch.setattr(word_timing, "relocate", lambda lines, logp, vocab: lines)
+    assert aligner.Aligner._try(text, None) == (text, 0, 8)

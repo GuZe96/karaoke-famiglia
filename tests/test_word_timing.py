@@ -134,3 +134,60 @@ def test_log_probs_no_gaps_between_windows():
     vals = np.argmax(lp, axis=1)
     expected = np.arange(T // HOP) % V
     assert np.array_equal(vals, expected)
+
+
+# --- pause, sillabe e testi di un'altra registrazione
+ABC = {c: i for i, c in enumerate("abcdefghijklmnopqrstuvwxyz", 1)}
+
+
+def sung(words, total):
+    """logp di un canto: words = [(parola, inizio, secondi fra una lettera e l'altra)]."""
+    m = np.full((int(total * 50), 27), -15.0)
+    m[:, 0] = 0.0
+    for text, t, gap in words:
+        for k, c in enumerate(text):
+            f = round((t + k * gap) * 50)
+            m[f] = -15.0
+            m[f, ABC[c]] = 0.0
+    return m
+
+
+def lines_at(*rows):
+    from karaoke.lyrics.lrc import parse_lrc
+    return parse_lrc("\n".join(f"[{int(t // 60):02d}:{t % 60:05.2f}]{text}" for t, text in rows)).lines
+
+
+def test_color_stops_with_the_voice_and_follows_syllables():
+    from karaoke.lyrics.word_timing import time_lines
+    logp = sung([("altri", 1.0, 0.1), ("giorni", 6.0, 0.5)], 12)
+    (ln, _), good = time_lines(lines_at((1.0, "altri giorni"), (10.0, "x")), logp, ABC)
+    assert good == 1
+    first, second = ln.words
+    assert first.end < 2.0 and second.start == pytest.approx(6.0, abs=0.06)  # cinque secondi di pausa, colore fermo
+    assert second.fill(7.0) == pytest.approx(2 / 6, abs=0.08)  # «gi» cantate, la «o» comincia adesso
+
+
+def test_lyrics_of_another_recording_are_moved_onto_the_voice():
+    from karaoke.lyrics.word_timing import relocate, time_lines
+    text = ["luna piena stasera", "vento dal mare", "cammino piano piano", "torna presto amore", "dormi ancora un poco",
+            "canta la mia voce"]
+    real = [5, 10, 15, 23, 28, 33]  # dopo la terza riga questa registrazione rallenta di 3 secondi
+    words = []
+    for t, row in zip(real, text):
+        for k, w in enumerate(row.split()):
+            words.append((w, t + k * 0.9, 0.1))
+    logp = sung(words, 45)
+    wrong = lines_at(*[(25 + 5 * k, row) for k, row in enumerate(text)])  # testo di un'altra versione, 20 s dopo
+    moved = relocate(wrong, logp, ABC)
+    assert [round(ln.start) for ln in moved] == real
+    assert time_lines(moved, logp, ABC)[1] == len(text)
+
+
+def test_unrelated_lyrics_are_never_moved():
+    from karaoke.lyrics.word_timing import relocate
+    rng = np.random.default_rng(0)
+    logp = np.log(rng.dirichlet(np.full(27, 0.15), 50 * 60) + 1e-6)
+    rows = [(5 * k + 1, f"{a} {b} {c}") for k, (a, b, c) in enumerate(
+        [("sole", "nero", "alto"), ("mare", "calmo", "blu"), ("strada", "lunga", "vuota"), ("treno", "lento", "notte"),
+         ("pioggia", "sui", "vetri"), ("mani", "fredde", "ancora"), ("porta", "chiusa", "male"), ("cane", "che", "dorme")])]
+    assert relocate(lines_at(*rows), logp, ABC) is None

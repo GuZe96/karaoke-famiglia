@@ -10,7 +10,8 @@ def load_lines(lrc_text: str) -> list[Line]:
 
 def _shift(line: Line, delta: float) -> Line:
     return Line(max(line.start + delta, 0.0), max(line.end + delta, 0.0),
-                tuple(Word(max(w.start + delta, 0.0), max(w.end + delta, 0.0), w.text) for w in line.words), line.voice)
+                tuple(Word(max(w.start + delta, 0.0), max(w.end + delta, 0.0), w.text,
+                           tuple((max(t + delta, 0.0), f) for t, f in w.steps)) for w in line.words), line.voice)
 
 
 def shift_all(lines: list[Line], delta: float) -> list[Line]:
@@ -46,12 +47,27 @@ def _stamp(t: float) -> str:
     return f"{int(t // 60):02d}:{t % 60:05.2f}"
 
 
+def _word(w: Word) -> str:
+    """Parola con un tempo per sillaba: «<00:01.00>vo<00:01.40>lare»."""
+    out, last = f"<{_stamp(w.start)}>", 0
+    for t, f in w.steps:
+        cut = round(f * len(w.text))
+        if last < cut < len(w.text):
+            out += f"{w.text[last:cut]}<{_stamp(t)}>"
+            last = cut
+    return out + w.text[last:]
+
+
 def to_lrc(lines: list[Line]) -> str:
     out = []
     for ln in sorted(lines, key=lambda x: x.start):
         if not ln.words:
             continue
-        body = " ".join(f"<{_stamp(w.start)}>{w.text}" for w in ln.words)
+        body = ""
+        for w, nxt in zip(ln.words, ln.words[1:]):
+            pause = f"<{_stamp(w.end)}>" if nxt.start - w.end > 0.05 else ""  # la voce si ferma: il colore anche
+            body += f"{_word(w)}{pause} "
+        body += _word(ln.words[-1])
         tag = f"{VOICE_TAGS[ln.voice]}: " if ln.voice in VOICE_TAGS else ""
         out.append(f"[{_stamp(ln.start)}]{tag}{body}<{_stamp(ln.words[-1].end)}>")
     return "\n".join(out) + "\n"

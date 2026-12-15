@@ -524,3 +524,38 @@ def test_closing_karaoke_window_only_hides_it(qtbot, samples):
     assert not w.isVisible()
     w.toggle_visible()
     assert w.isVisible() and int(w.video.winId()) == wid
+
+
+def test_sync_all_queues_only_songs_with_line_times(qtbot, tmp_path, samples, monkeypatch):
+    c = make_console(qtbot, tmp_path)
+    import_and_wait(qtbot, c, [samples["mp3"]])
+    asked = []
+    monkeypatch.setattr(c.processing, "prepare", asked.append)
+    s = c.library.search()[0]
+    lrc = c.library.media_path(s).with_suffix(".lrc")
+    lrc.write_text("[00:01.00]Tanti auguri", encoding="utf-8")
+    c.sync_all()
+    assert asked == [s.id]
+    lrc.write_text("[00:01.00]<00:01.00>Tanti <00:02.00>auguri", encoding="utf-8")
+    c.sync_all()
+    assert asked == [s.id]
+
+
+def test_remove_lyrics_hides_them_at_once_and_keeps_a_copy(qtbot, tmp_path, samples):
+    c = make_console(qtbot, tmp_path, FakePlayer(24))
+    import_and_wait(qtbot, c, [samples["mp4"]])
+    s = c.library.search()[0]
+    media = c.library.media_path(s)
+    lrc = media.with_suffix(".lrc")
+    lrc.write_text("[00:01.00]Tanti auguri", encoding="utf-8")
+    c.library.queue_add(s.id)
+    c.play_next()
+    assert c.karaoke.cursor.lyrics
+    c.song_list.setCurrentRow(0)
+    c.remove_lyrics()
+    assert not c.karaoke.cursor.lyrics and not lrc.exists()
+    c.karaoke.tick()
+    assert not c.karaoke.overlay.isVisible()
+    assert (media.parent / (lrc.name + ".old")).read_text(encoding="utf-8") == "[00:01.00]Tanti auguri"
+    c.remove_lyrics()  # niente da togliere: solo un messaggio
+    assert "non ha un testo" in c.status.text()

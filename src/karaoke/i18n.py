@@ -75,6 +75,14 @@ EN: dict[str, str] = {
     "Importa file…": "Import files…",
     "Importa cartella…": "Import folder…",
     "Cerca copertine mancanti": "Find missing covers",
+    "Togli testo": "Remove lyrics",
+    "Questo brano non ha un testo da togliere.": "This song has no lyrics to remove.",
+    "Non riesco a togliere il testo: {}": "The lyrics can't be removed: {}",
+    "{}: testo tolto. Per riaverlo: «Cerca testo…».": "{}: lyrics removed. To get them back: “Find lyrics…”.",
+    "Sincronizza i testi di tutti i brani": "Sync the lyrics of every song",
+    "Sincronizzo {} brani in background: puoi continuare a cantare.":
+        "Syncing {} songs in the background: you can keep singing.",
+    "Tutti i testi sono già sincronizzati.": "All lyrics are already synced.",
     "Preferito sì/no": "Favorite on/off",
     "Modifica dati…": "Edit details…",
     "Cerca testo…": "Find lyrics…",
@@ -244,7 +252,6 @@ EN: dict[str, str] = {
     "Errore inatteso: {}": "Unexpected error: {}",
     "Brano non trovato.": "Song not found.",
     "ripristinato il testo originale con i tempi (non serve altro)": "original timed lyrics restored (nothing else to do)",
-    "il testo ha già i tempi parola per parola": "the lyrics already have word timing",
     "la voce non si distingue abbastanza dalla musica, restano i tempi di riga":
         "the voice can't be told apart from the music well enough, line timing stays",
     "il testo è stato cambiato nel frattempo, lo lascio com'è": "the lyrics were changed in the meantime, left as they are",

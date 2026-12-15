@@ -6,6 +6,8 @@ parola di una riga LRC tempi affidabili, lasciando intatte le righe dubbie.
 """
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 
 from karaoke.lyrics.ctc import align, fill_gaps, normalize
@@ -22,6 +24,13 @@ MIN_SHARE = 0.6     # quota minima di parole allineate
 LATE = 0.04         # i fotogrammi CTC sono in ritardo (s)
 BEFORE = 0.4        # quanto guardare prima dell'inizio della riga (s)
 AFTER = 0.2         # quanto guardare dopo la fine della riga (s)
+HOLD = 0.35         # quanto dura ancora la voce dopo l'inizio dell'ultima lettera (s)
+MIN_PAUSE = 0.15    # pause più corte di così non si mostrano (s)
+LONG_WORD = 0.5     # da questa durata il colore segue le sillabe (s)
+MIN_STEP = 0.12     # distanza minima fra due punti di passaggio (s)
+SAME_SHIFT = 1.5    # righe vicine spostate della stessa quantità, a meno di tanto (s)
+MIN_AGREE = 0.6     # quota minima di righe vicine concordi per riagganciare il testo
+MIN_KEEP = 0.2      # quota minima di righe concordi su tutto il testo
 MAX_LINE = 12.0     # durata massima di una riga considerata (s)
 _MIN_PIECE = 400    # pezzi finali più corti di così non passano al modello
 
@@ -115,19 +124,73 @@ def _time_one(line: Line, nxt: Line | None, logp: np.ndarray, vocab: dict[str, i
     abs_spans = [(max(0.0, a_eff + s[0] / FPS - LATE), max(0.0, a_eff + s[1] / FPS - LATE)) if s else None for s in spans]
     first = next(t[0] for t in abs_spans if t is not None)
     filled = fill_gaps(abs_spans, first if abs_spans[0] else min(line.start, first), b)
-    n = len(filled)
-    ends = []
-    for j in range(n):
-        if j < n - 1:
-            ends.append(filled[j + 1][0])  # fine = inizio della parola dopo
-        else:
-            e = max(filled[j][1] + 0.15, filled[j][0] + 0.2)
-            if nxt is not None and nxt.start > filled[j][0]:
-                e = min(e, nxt.start)
-            ends.append(e)
-    starts = [max(0.0, filled[j][0]) for j in range(n)]
-    words = tuple(Word(starts[j], ends[j], w.text) for j, w in enumerate(line.words))
-    return Line(starts[0], ends[-1], words, line.voice)
+    letters = _letters(win, texts, vocab, a_eff)
+    words = []
+    for j, w in enumerate(line.words):
+        start = max(0.0, filled[j][0])
+        # dopo l'ultima lettera la voce tiene ancora un po' la nota; poi il colore si ferma, anche se la parola dopo è lontana
+        end = max(filled[j][1] + HOLD, start + 0.2)
+        limit = filled[j + 1][0] if j + 1 < len(filled) else nxt.start if nxt is not None and nxt.start > start else end
+        if end > limit - MIN_PAUSE:
+            end = max(limit, start)
+        if j + 1 == len(filled):
+            end = min(end, max(filled[j][1] + HOLD, start + 0.2))
+        words.append(Word(start, end, w.text, _steps(w.text, start, end, letters[j]) if spans[j] else ()))
+    return Line(words[0].start, words[-1].end, tuple(words), line.voice)
+
+
+def _letters(win, texts, vocab, offset) -> list[list[float | None]]:
+    """Per ogni parola, l'istante in cui comincia ciascuna delle sue lettere."""
+    flat = [(j, c) for j, text in enumerate(texts) for c in normalize(text) if c in vocab and c != "'"]
+    out: list[list[float | None]] = [[] for _ in texts]
+    for (j, _c), s in zip(flat, align(win, [c for _, c in flat], vocab)):
+        out[j].append(offset + s[0] / FPS - LATE if s else None)
+    return out
+
+
+def _steps(text: str, start: float, end: float, times: list[float | None]) -> tuple[tuple[float, float], ...]:
+    """Punti di passaggio del colore dentro una parola lunga: le note tenute non avanzano a passo costante."""
+    if end - start < LONG_WORD:
+        return ()
+    where = [i for i, c in enumerate(text) if normalize(c).strip("'")]  # posizione nel testo di ogni lettera sentita
+    out, last = [], start
+    for i, t in zip(where, times):
+        if i and t is not None and last + MIN_STEP <= t <= end - 0.02:
+            out.append((t, i / len(text)))
+            last = t
+    return tuple(out)
+
+
+def relocate(lines: list[Line], logp: np.ndarray, vocab: dict[str, int]) -> list[Line] | None:
+    """Testo fatto per un'altra registrazione: lo riaggancia alla voce lungo tutto il brano. None se non è sicuro.
+
+    Allinea il testo intero senza guardare i suoi tempi e tiene le righe sentite bene. Con il testo giusto righe vicine
+    risultano spostate della stessa quantità; con uno sbagliato no, e allora non si tocca niente."""
+    flat = [(i, w.text) for i, ln in enumerate(lines) for w in ln.words]
+    found: dict[int, list] = {}
+    for (i, text), s in zip(flat, align(logp, [text for _, text in flat], vocab)):
+        if s:
+            found.setdefault(i, []).append((text, s))
+    good = []  # (riga, spostamento)
+    for i, ws in found.items():
+        vals = [logp[s[0]:s[1], vocab[c]].max() for text, s in ws for c in normalize(text) if c in vocab]
+        if (len(vals) >= MIN_LETTERS and len(ws) >= MIN_SHARE * len(lines[i].words) and np.mean(vals) >= MIN_SCORE
+                and (ws[-1][1][1] - ws[0][1][0]) / FPS < MAX_LINE):
+            good.append((i, ws[0][1][0] / FPS - LATE - lines[i].start))
+    if len(good) < 2:
+        return None
+    near = [abs(b[1] - a[1]) < SAME_SHIFT for a, b in zip(good, good[1:])]
+    keep = [g for k, g in enumerate(good) if (k and near[k - 1]) or (k < len(near) and near[k])]
+    if np.mean(near) < MIN_AGREE or len(keep) < max(4, MIN_KEEP * len(lines)):
+        return None
+    shifts = np.interp(range(len(lines)), [i for i, _ in keep], [d for _, d in keep])
+    moved, last = [], 0.0
+    for ln, d in zip(lines, shifts):
+        d = max(d, last - ln.start)  # le righe non si scavalcano
+        last = ln.start + d
+        moved.append(Line(last, ln.end + d, tuple(replace(w, start=w.start + d, end=w.end + d, steps=()) for w in ln.words),
+                          ln.voice))
+    return moved
 
 
 def time_lines(lines: list[Line], logp: np.ndarray, vocab: dict[str, int]):

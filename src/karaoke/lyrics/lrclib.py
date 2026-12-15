@@ -1,8 +1,9 @@
 """Ricerca di testi su LRCLIB (https://lrclib.net), database libero di testi sincronizzati."""
 from __future__ import annotations
 
-import shutil
 import json
+import shutil
+import threading
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
@@ -10,6 +11,7 @@ from pathlib import Path
 
 from karaoke import __version__
 from karaoke.i18n import tr
+from karaoke.library.covers import norm
 from karaoke.downloads.ytdlp_backend import DownloadError
 
 API = "https://lrclib.net/api"
@@ -85,8 +87,22 @@ def by_duration(results: list[LrcResult], seconds: float) -> list[LrcResult]:
     return sorted(results, key=lambda r: (not r.has_sync, abs(r.duration - seconds) if r.duration else 1e9))
 
 
+def versions(artist: str, title: str, seconds: float, search=None) -> list[LrcResult]:
+    """Tutti i testi di questa canzone (anche di altre registrazioni), senza ripetizioni, i più adatti per primi."""
+    want, out, seen = norm(artist), [], set()
+    for r in by_duration((search or globals()["search"])(f"{artist} {title}"), seconds):
+        got, text = norm(r.artist), r.synced or r.plain
+        if norm(r.title) == norm(title) and (not want or (got and (want in got or got in want))) and text not in seen:
+            seen.add(text)
+            out.append(r)
+    return out
+
+
 def fits(result: LrcResult, seconds: float) -> bool:
     return seconds <= 0 or not result.duration or abs(result.duration - seconds) <= MAX_GAP
+
+
+WRITING = threading.Lock()  # controllo, copia e scrittura di un testo: un passo solo, fra interfaccia e sincronizzazione
 
 
 def keep_copy(dest: Path) -> None:
@@ -101,7 +117,8 @@ def keep_copy(dest: Path) -> None:
 def save_for_song(media_path: Path, result: LrcResult) -> Path:
     """Scrive accanto al brano: `.lrc` se ha i tempi, altrimenti `.txt` (da sincronizzare più avanti)."""
     dest = media_path.with_suffix(".lrc" if result.has_sync else ".txt")
-    if dest.exists():
-        keep_copy(dest)
-    dest.write_text(result.synced if result.has_sync else result.plain, encoding="utf-8")
+    with WRITING:
+        if dest.exists():
+            keep_copy(dest)
+        dest.write_text(result.synced if result.has_sync else result.plain, encoding="utf-8")
     return dest

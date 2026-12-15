@@ -25,8 +25,10 @@ from karaoke.library import covers
 from karaoke.library.db import Library, QueueItem, Song
 from karaoke.downloads.ytdlp_backend import Downloader, YtDlpDownloader, is_youtube_url
 from karaoke.jobs.download_manager import DownloadManager
+from karaoke.lyrics import lrclib
+from karaoke.lyrics.media import find_lrc
 from karaoke.player.base import Player
-from karaoke.jobs.processing import ProcessingManager
+from karaoke.jobs.processing import ProcessingManager, needs_word_times
 from karaoke.ui.background import BackgroundRoot
 from karaoke.ui.cover_dialog import CoverDialog
 from karaoke.ui.delegates import COVER_ROLE, QueueDelegate, SongDelegate, TileDelegate, song_id
@@ -294,6 +296,7 @@ class Console(QMainWindow):
         self.import_dir_btn = self.import_menu.addAction(tr("Importa cartella…"))
         self.import_menu.addSeparator()
         self.covers_btn = self.import_menu.addAction(tr("Cerca copertine mancanti"))
+        self.sync_all_btn = self.import_menu.addAction(tr("Sincronizza i testi di tutti i brani"))
         self.song_menu = QMenu(self)
         self.fav_btn = self.song_menu.addAction(tr("Preferito sì/no"))
         self.edit_btn = self.song_menu.addAction(tr("Modifica dati…"))
@@ -301,6 +304,7 @@ class Console(QMainWindow):
         self.lyrics_btn = self.song_menu.addAction(tr("Cerca testo…"))
         self.prep_btn = self.song_menu.addAction(tr("Sincronizza testo…"))
         self.timing_btn = self.song_menu.addAction(tr("Editor tempi…"))
+        self.no_lyrics_btn = self.song_menu.addAction(tr("Togli testo"))
         self.song_menu.addSeparator()
         self.cover_btn = self.song_menu.addAction(tr("Cambia copertina…"))
         self.song_menu.addSeparator()
@@ -575,6 +579,7 @@ class Console(QMainWindow):
         self.f_fav.toggled.connect(self.refresh_library)
         self.song_list.itemActivated.connect(lambda _i: self.enqueue_selected())
         self.covers_btn.triggered.connect(self.fetch_missing_covers)
+        self.sync_all_btn.triggered.connect(self.sync_all)
         self.cover_btn.triggered.connect(self.choose_cover)
         self.song_list.setContextMenuPolicy(Qt.CustomContextMenu)  # anche da tastiera (tasto Menu)
         self.song_list.customContextMenuRequested.connect(self._show_song_menu)
@@ -585,6 +590,7 @@ class Console(QMainWindow):
         self.lyrics_btn.triggered.connect(self.search_lyrics)
         self.prep_btn.triggered.connect(self.prepare_karaoke)
         self.timing_btn.triggered.connect(self.edit_timing)
+        self.no_lyrics_btn.triggered.connect(self.remove_lyrics)
         self.del_btn.triggered.connect(self.remove_selected)
         self.import_cancel.clicked.connect(lambda: self._worker and self._worker.cancel())
         # coda
@@ -958,12 +964,37 @@ class Console(QMainWindow):
         self.processing.prepare(s.id)
         self.say(tr("Lavoro avviato in background: puoi continuare a cantare."))
 
+    def sync_all(self) -> None:
+        """Tutti i brani con un testo a tempi di riga, uno dopo l'altro; quelli già a parole non si rifanno."""
+        todo = [s.id for s in self.library.search() if needs_word_times(self.library.media_path(s))]
+        for sid in todo:
+            self.processing.prepare(sid)
+        self.say(tr("Sincronizzo {} brani in background: puoi continuare a cantare.", len(todo)) if todo
+                 else tr("Tutti i testi sono già sincronizzati."))
+
+    def remove_lyrics(self) -> None:
+        """Per i video che hanno già le parole scritte. Del testo resta una copia (.old)."""
+        s = self.selected_song()
+        lrc = find_lrc(self.library.media_path(s)) if s else None
+        if lrc is None:
+            self.say(tr("Questo brano non ha un testo da togliere.") if s else tr("Seleziona un brano della libreria."))
+            return
+        try:
+            with lrclib.WRITING:
+                lrclib.keep_copy(lrc)
+                lrc.unlink()
+        except OSError as e:
+            self.say(tr("Non riesco a togliere il testo: {}", e))
+            return
+        if self._now_item is not None and self._now_item.song.id == s.id:
+            self.karaoke.clear_lyrics()
+        self.say(tr("{}: testo tolto. Per riaverlo: «Cerca testo…».", s.label))
+
     def edit_timing(self) -> None:
         s = self.selected_song()
         if not s:
             self.say(tr("Seleziona un brano della libreria."))
             return
-        from karaoke.lyrics.media import find_lrc
         from karaoke.ui.timing_editor import TimingEditor
         media = self.library.media_path(s)
         lrc = find_lrc(media)
@@ -988,7 +1019,6 @@ class Console(QMainWindow):
         if not s:
             self.say(tr("Seleziona un brano della libreria."))
             return
-        from karaoke.lyrics import lrclib
         from karaoke.lyrics.media import duration
         from karaoke.ui.lyrics_dialog import LyricsSearchDialog
         dlg = LyricsSearchDialog(s.label, parent=self, seconds=duration(self.library.media_path(s)))

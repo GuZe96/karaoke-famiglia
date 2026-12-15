@@ -108,6 +108,10 @@ class KaraokeWindow(QWidget):
         self.media_changed.emit(path.name)
         return True
 
+    def clear_lyrics(self) -> None:
+        """Il testo è stato tolto mentre il brano suona."""
+        self.cursor = LyricsCursor(parse_lrc(""))
+
     def _voices(self, lyrics):
         return alternate_voices(lyrics) if self.duet_auto else lyrics
 

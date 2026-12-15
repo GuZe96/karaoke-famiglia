@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QDialog, QDoubleSpinBox, QHBoxLayout, QHeaderView
                                QTableWidget, QTableWidgetItem, QVBoxLayout)
 
 from karaoke.i18n import tr
+from karaoke.lyrics.lrclib import WRITING
 from karaoke.lyrics import editor_model as em
 from karaoke.lyrics.media import read_text_guess
 
@@ -133,7 +134,8 @@ class TimingEditor(QDialog):
         bak = self.lrc_path.with_suffix(".lrc.bak")
         if self.lrc_path.exists() and not bak.exists():
             shutil.copy2(self.lrc_path, bak)  # una sola copia: quella com'era prima di toccarla
-        self.lrc_path.write_text(em.to_lrc(self.lines), encoding="utf-8")
+        with WRITING:
+            self.lrc_path.write_text(em.to_lrc(self.lines), encoding="utf-8")
         self.dirty = False
         self.setWindowTitle(tr("Editor dei tempi — {} (salvato)", self.lrc_path.stem))
 

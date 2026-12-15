@@ -24,6 +24,18 @@ class Word:
     start: float
     end: float
     text: str
+    steps: tuple[tuple[float, float], ...] = ()  # sillabe: (istante, parte della parola già cantata 0..1)
+
+    def fill(self, t: float) -> float:
+        """Quanta parola è cantata all'istante t (0..1)."""
+        t0, f0 = self.start, 0.0
+        if t <= t0:
+            return 0.0
+        for t1, f1 in (*self.steps, (self.end, 1.0)):
+            if t < t1:
+                return f0 + (f1 - f0) * (t - t0) / (t1 - t0)
+            t0, f0 = t1, f1
+        return 1.0
 
 
 @dataclass(frozen=True)
@@ -74,15 +86,24 @@ def _enhanced_words(body: str, line_start: float, line_end: float) -> list[Word]
     for i in range(1, len(pieces), 3):
         segs.append((_secs(pieces[i], pieces[i + 1]), pieces[i + 2]))
     words: list[Word] = []
+    glued = False  # il pezzo di prima finiva senza spazio: questo è la sillaba dopo della stessa parola
     for i, (t, txt) in enumerate(segs):
         nxt = segs[i + 1][0] if i + 1 < len(segs) else line_end
         nxt = max(nxt, t)
         # una "parola" tra due tag può contenere più parole separate da spazi
-        parts = txt.split()
-        if not parts:
-            continue
-        words.extend(_plain_words(txt, t, nxt))
+        new = _plain_words(txt, t, nxt)
+        if new and glued and not txt[0].isspace():
+            words[-1] = _join(words[-1], new.pop(0))
+        words.extend(new)
+        glued = bool(txt) and not txt[-1].isspace()
     return words
+
+
+def _join(a: Word, b: Word) -> Word:
+    """Due sillabe della stessa parola: il riempimento passa per l'inizio della seconda."""
+    k = len(a.text) / (len(a.text) + len(b.text))
+    steps = tuple((t, f * k) for t, f in a.steps) + ((b.start, k),)
+    return Word(a.start, b.end, a.text + b.text, steps)
 
 
 def parse_lrc(text: str) -> Lyrics:
@@ -193,15 +214,7 @@ class LyricsCursor:
 
     @staticmethod
     def _fills(line: Line, t: float) -> list[float]:
-        out = []
-        for w in line.words:
-            if t >= w.end:
-                out.append(1.0)
-            elif t <= w.start:
-                out.append(0.0)
-            else:
-                out.append((t - w.start) / (w.end - w.start))
-        return out
+        return [w.fill(t) for w in line.words]
 
     @staticmethod
     def _countdown(t: float, next_start: float, prev_end: float | None) -> int | None:

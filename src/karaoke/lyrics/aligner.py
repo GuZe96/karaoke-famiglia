@@ -18,22 +18,19 @@ from karaoke.downloads.ytdlp_backend import DownloadError
 from karaoke.i18n import tr
 from karaoke.lyrics import word_timing
 from karaoke.lyrics.editor_model import to_lrc
-from karaoke.lyrics.lrc import _WORD_TAG, parse_lrc
+from karaoke.lyrics.lrc import parse_lrc
 
 URL = ("https://huggingface.co/onnx-community/mms-300m-1130-forced-aligner-ONNX/resolve/"
        "2100fb247d8e43962eef24491597fbeb8b469531/onnx/model_q4f16.onnx")
 SHA256 = "d02ba7644216c7ecf9c0189c5ee8fbebccf58e25246e69cf20e2ba21356c75ad"
 SIZE = 196703176
 MIN_GOOD = 0.25  # quota di righe riconosciute sotto la quale il brano non si tocca
+GOOD_ENOUGH = 0.6  # sopra questa quota il testo è quello giusto: non se ne cercano altri
 VOCAB = {c: i for i, c in enumerate("aienoutsrmkldghybpwcvjzf'qx", 4)}
 
 
 def model_path() -> Path:
     return deps.bin_dir() / "allineatore.onnx"
-
-
-def only_line_times(text: str) -> bool:
-    return not _WORD_TAG.search(text) and bool(parse_lrc(text))
 
 
 def _samples(media: Path) -> np.ndarray:
@@ -46,9 +43,11 @@ def _samples(media: Path) -> np.ndarray:
 
 
 class Aligner:
-    """Ritorna il testo con i tempi delle parole, righe sistemate e righe totali."""
+    """Ascolta il brano e ritorna il testo con i tempi delle parole, righe riconosciute e righe totali."""
 
-    def retime(self, media: Path, text: str, step: Callable[[str], None], stopped: Callable[[], bool]) -> tuple[str, int, int]:
+    def retime(self, media: Path, text: str, others: Callable[[], list[str]], step: Callable[[str], None],
+               stopped: Callable[[], bool]) -> tuple[str, int, int]:
+        """others: altri testi della stessa canzone, chiesti solo se quello in uso non combacia con la voce."""
         path = model_path()
         if not path.is_file():
             def progress(done: int) -> None:
@@ -67,8 +66,26 @@ class Aligner:
             if stopped():
                 raise deps.Stopped()
             return session.run(None, {"input_values": x})[0]
+        logp = word_timing.log_probs(_samples(media), run)
+        best = self._try(text, logp)
+        if best[1] < GOOD_ENOUGH * best[2]:
+            for other in others():
+                if stopped():
+                    raise deps.Stopped()
+                new = self._try(other, logp)
+                if new[1] * best[2] > best[1] * new[2]:  # quota di righe riconosciute più alta
+                    best = new
+        return best
+
+    @staticmethod
+    def _try(text: str, logp: np.ndarray) -> tuple[str, int, int]:
         lines = parse_lrc(text).lines
-        timed, good = word_timing.time_lines(lines, word_timing.log_probs(_samples(media), run), VOCAB)
-        if good < MIN_GOOD * len(lines):  # poche righe qua e là: più facile che siano indovinate per caso
-            return text, 0, len(lines)
-        return to_lrc(timed), good, len(lines)
+        timed, good = word_timing.time_lines(lines, logp, VOCAB)
+        if good < MIN_GOOD * len(lines):  # poche righe qua e là: indovinate per caso, o testo di un'altra registrazione
+            moved = word_timing.relocate(lines, logp, VOCAB)
+            if moved is None:
+                return text, 0, max(len(lines), 1)
+            timed, good = word_timing.time_lines(moved, logp, VOCAB)
+            if good < MIN_GOOD * len(lines):
+                return text, 0, max(len(lines), 1)
+        return to_lrc(timed), good, max(len(lines), 1)

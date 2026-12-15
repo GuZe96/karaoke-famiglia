@@ -35,7 +35,8 @@ Soprano controlla se c'è una versione nuova all'avvio e poi ogni 5 minuti. Se c
 - Doppio clic su un brano per metterlo in coda. Oppure scrivi il suo codice di etichetta (per esempio `B3`) nella ricerca e premi Invio.
 - Clic destro su un brano per altre azioni: **Cerca testo…** (da LRCLIB), **Editor tempi…**, **Modifica dati…**, **Cambia copertina…**, **Rimuovi dalla libreria**.
 - Ogni brano in coda può avere la sua tonalità. Selezionalo in coda per cambiarne la tonalità in semitoni.
-- Quando aggiungi un testo, Soprano ne sincronizza da solo le parole in background. Per i brani che hai già: clic destro, **Sincronizza testo…**
+- Quando aggiungi un testo, Soprano ne sincronizza da solo le parole in background. Se quel testo è di un'altra registrazione, prova gli altri disponibili e lo riaggancia alla voce. Per i brani che hai già: **Importa** > **Sincronizza i testi di tutti i brani**, oppure clic destro, **Sincronizza testo…**
+- Se il video ha già le parole scritte: clic destro, **Togli testo**. I brani scaricati come **Versione karaoke** non ricevono il testo di Soprano.
 - Per correggere i tempi del testo apri **Editor tempi…**: fai partire il brano e premi **Segna adesso** quando la riga selezionata inizia.
 
 ### Finestra karaoke

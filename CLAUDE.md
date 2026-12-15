@@ -187,7 +187,11 @@ Dove le note sopra la contraddicono, vale questa parte.
   Face la prima volta in `bin\allineatore.onnx`), solo processore, 20-25 s a brano, nessuna separazione voce/base. Parte da solo quando si salva un testo
   con i tempi di riga e da «Sincronizza testo…». Una riga cambia solo se è riconosciuta bene (`MIN_SCORE`), un brano solo se lo è almeno 1 riga su 4
   (`MIN_GOOD`). Misurato su parlato montato con musica: errore mediano da 0,4-0,5 s a 0,05 s. Sui brani dell'utente (metal, k-pop) passa solo
-  DArkSide (17 righe su 52). Per gli altri servirebbe isolare la voce solo per l'analisi: da chiedere all'utente.
+  DArkSide (17 righe su 52).
+  1.2.1: il colore si ferma con la voce (prima strisciava fino alla parola dopo) e segue le sillabe (`Word.steps`, LRC `<t>al<t>tri`); se il testo
+  non combacia si provano gli altri di LRCLIB (`lrclib.versions`) e si riaggancia alla voce (`word_timing.relocate`: solo se righe vicine concordano
+  sullo spostamento). «Importa > Sincronizza i testi di tutti i brani». Prova automatica: a posto 4 brani su 7 (Lauro 47/50, Spinnin 21/57,
+  DArkSide 17/52, Ranieri 11/30 riagganciato di 19 s); Whiplash, METALI!! e Love Shot restano a tempi di riga. Per gli altri servirebbe isolare la voce solo per l'analisi: da chiedere all'utente.
 - **Pubblicare una versione**: alzare `__version__`, `installer\build.ps1`, release `vX.Y.Z` con `release\Soprano-portable.zip`.
 - Licenza GPL-3.0-or-later, obbligata da pedalboard (GPLv3). README in inglese (`README.md`) e italiano (`README.it.md`).
 

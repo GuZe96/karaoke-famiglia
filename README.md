@@ -35,7 +35,8 @@ Soprano checks for a new version when it starts and then every 5 minutes. If the
 - Double-click a song to add it to the queue. Or type its label code (for example `B3`) in the search box and press Enter.
 - Right-click a song for more actions: **Find lyrics…** (from LRCLIB), **Timing editor…**, **Edit details…**, **Change cover…**, **Remove from library**.
 - Each song in the queue can have its own key. Select it in the queue to change its key in semitones.
-- When you add lyrics, Soprano syncs the words by itself in the background. For songs you already have: right click, **Sync lyrics…**
+- When you add lyrics, Soprano syncs the words by itself in the background. If those lyrics come from another recording, it tries the others available and moves them onto the voice. For songs you already have: **Import** > **Sync the lyrics of every song**, or right click, **Sync lyrics…**
+- If the video already shows the words: right click, **Remove lyrics**. Songs downloaded as **Karaoke version** don't get Soprano's lyrics.
 - To fix the timing of the lyrics, open **Timing editor…**: play the song and press **Mark now** when the selected line starts.
 
 ### Karaoke window

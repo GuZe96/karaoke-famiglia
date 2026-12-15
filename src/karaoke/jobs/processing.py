@@ -17,9 +17,11 @@ from karaoke.deps import Stopped
 from karaoke.library.db import Library
 from karaoke.lyrics import lrclib
 from karaoke.lyrics.align import match_lyrics, to_enhanced_lrc
-from karaoke.lyrics.aligner import Aligner, only_line_times
-from karaoke.lyrics.media import find_lrc, read_text_guess
+from karaoke.lyrics.aligner import Aligner
+from karaoke.lyrics.lrc import _WORD_TAG
+from karaoke.lyrics.media import duration, find_lrc, read_text_guess
 
+MAX_VERSIONS = 8  # quanti testi della stessa canzone provare
 _TAGS = re.compile(r"\[[^\]]*\]|<[^>]*>")
 
 
@@ -33,6 +35,11 @@ def lyric_lines(text: str) -> list[str]:
         if ln:
             out.append(ln)
     return out
+
+
+def needs_word_times(media) -> bool:
+    lrc = find_lrc(media)
+    return lrc is not None and not _WORD_TAG.search(read_text_guess(lrc))
 
 
 class ProcessingManager(QObject):
@@ -72,6 +79,7 @@ class ProcessingManager(QObject):
         while True:
             with self._lock:
                 if not self._queue or self._stop:
+                    self._thread = None  # chi accoda da adesso deve avviarne uno nuovo
                     return
                 sid = self._queue.pop(0)
             try:
@@ -113,16 +121,23 @@ class ProcessingManager(QObject):
         media.with_suffix(".lrc").write_text(to_enhanced_lrc(timed), encoding="utf-8")
         return tr("testo sincronizzato")
 
+    def _others(self, song, media, text: str) -> list[str]:
+        try:
+            found = lrclib.versions(song.artist, song.title, duration(media))
+        except DownloadError:  # senza rete si lavora col testo che c'è
+            return []
+        return [r.synced for r in found if r.has_sync and r.synced.strip() != text.strip()][:MAX_VERSIONS]
+
     def _retime(self, song, media, lrc) -> str:
         text = read_text_guess(lrc)
-        if not only_line_times(text):
-            return tr("il testo ha già i tempi parola per parola")
         self.event.emit(tr("Sincronizzazione: {}", song.label))
-        new, good, total = self.aligner.retime(media, text, lambda t: self.step.emit(song.id, t), lambda: self._stop)
+        new, good, total = self.aligner.retime(media, text, lambda: self._others(song, media, text),
+                                               lambda t: self.step.emit(song.id, f"{song.label}: {t}"), lambda: self._stop)
         if not good:
             return tr("la voce non si distingue abbastanza dalla musica, restano i tempi di riga")
-        if read_text_guess(lrc) != text:
-            return tr("il testo è stato cambiato nel frattempo, lo lascio com'è")
-        lrclib.keep_copy(lrc)
-        lrc.write_text(new, encoding="utf-8")
+        with lrclib.WRITING:
+            if not lrc.exists() or read_text_guess(lrc) != text:
+                return tr("il testo è stato cambiato nel frattempo, lo lascio com'è")
+            lrclib.keep_copy(lrc)
+            lrc.write_text(new, encoding="utf-8")
         return tr("{} righe su {} ora vanno parola per parola", good, total)
