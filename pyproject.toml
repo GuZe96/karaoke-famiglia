@@ -19,6 +19,7 @@ dependencies = [
     "qrcode==8.2",
     "deno==2.9.9",
     "onnxruntime==1.32.0",
+    "truststore==0.10.5",
 ]
 
 [project.optional-dependencies]

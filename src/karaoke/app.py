@@ -5,6 +5,7 @@ import ctypes
 import sys
 from pathlib import Path
 
+import truststore
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
 from karaoke import deps, i18n, updates
@@ -19,6 +20,8 @@ def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv if argv is None else argv)
     if len(argv) == 4 and argv[1] == updates.FLAG:  # siamo l'exe nuovo: installa e riapre il programma
         return updates.apply(argv[2:])
+    # certificati controllati da Windows: su un PC nuovo OpenSSL non trova ancora quello di GitHub
+    truststore.inject_into_ssl()
     if sys.platform == "win32":  # senza, la barra di Windows mostra l'icona di Python
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Soprano")
     app = QApplication(argv)
