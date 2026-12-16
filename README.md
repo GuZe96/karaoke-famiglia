@@ -8,6 +8,10 @@
 
 Karaoke program for Windows: your own song library, timed lyrics on a second window or on the TV, a queue of singers, and guests who add songs from their phone.
 
+If you find it useful, you can buy me a coffee:
+
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-Ko--fi-ff5e5b?logo=ko-fi&logoColor=white)](https://ko-fi.com/guze96)
+
 ## Installation
 
 Windows 10 or 11, 64-bit.

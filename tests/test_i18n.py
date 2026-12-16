@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QAbstractButton, QComboBox, QLabel
 
 from karaoke import config, i18n
 from karaoke.i18n import EN, tr
+from karaoke.ui.console import HINT
 from karaoke.ui.downloads_tab import LEGAL, STATUS_TEXT
 from karaoke.ui.lyrics_bg import MODES
 from karaoke.ui.lyrics_view import CASES
@@ -23,7 +24,7 @@ def test_every_text_is_translated():
                 for c in ast.walk(node.args[0]):
                     if isinstance(c, ast.Constant) and isinstance(c.value, str):
                         assert c.value in EN, f"{path.name}:{node.lineno}: {c.value!r}"
-    indirect = {LEGAL, *STATUS_TEXT.values(), *CASES.values(), *THEMES, *MODES.values()} - {"Aurora"}
+    indirect = {LEGAL, HINT, *STATUS_TEXT.values(), *CASES.values(), *THEMES, *MODES.values()} - {"Aurora"}
     assert indirect <= EN.keys()
 
 

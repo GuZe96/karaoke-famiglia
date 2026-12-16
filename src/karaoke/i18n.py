@@ -426,6 +426,7 @@ EN: dict[str, str] = {
         "Getting Soprano ready: downloading the video and music programs ({} MB). This only happens once.",
     "Esci": "Quit",
     "Il file scaricato non è quello atteso: riprova.": "The downloaded file is not the expected one: try again.",
+    "Scarico la versione {}: {}%": "Downloading version {}: {}%",
     "Aggiorna alla versione {}": "Update to version {}",
     "La nuova versione di Soprano è pronta. Riavvio adesso?": "The new version of Soprano is ready. Restart now?",
     "Riavvia adesso": "Restart now",

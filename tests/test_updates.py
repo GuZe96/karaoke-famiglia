@@ -106,6 +106,7 @@ def test_interrupted_preparation_is_not_ready(web, tmp_path):
 
 class FakeUpdater(QObject):
     ready = Signal(str)
+    progress = Signal(str, int)
     app = None
 
     def start(self): pass
@@ -208,3 +209,24 @@ def test_corrupted_partial_file_is_thrown_away(web, tmp_path):
         deps.download("https://x/a", tmp_path / "a", good, lambda n: None, lambda: False)
     deps.download("https://x/a", tmp_path / "a", good, lambda n: None, lambda: False)
     assert (tmp_path / "a").read_bytes() == b"0123456789"
+
+
+def test_download_progress_is_shown_and_cleared_if_it_stops(qtbot, web, tmp_path, monkeypatch):
+    c = make_console(qtbot, tmp_path)
+    usual = c.hint.text()
+    web["https://x/p.zip"] = data = zipped({f"Soprano/{updates.EXE}": "x" * 400_000, "Soprano/_internal/a": "1"})
+    latest = release("v99.0", data)
+    latest["assets"][0]["size"] = len(data)
+    monkeypatch.setattr(updates, "_latest", lambda: latest)
+    u = updates.Updater(tmp_path / "app")
+    (tmp_path / "app").mkdir()
+    u.start = lambda: None
+    c.use_updater(u)
+    seen = []
+    u.progress.connect(lambda v, p: seen.append((v, p, c.hint.text())))
+    web["cut"] = 300_000  # la rete cade a metà
+    u._work()
+    assert 0 < seen[0][1] < 100 and "99.0" in seen[0][2] and seen[-1][1] == -1 and c.hint.text() == usual
+    web["cut"] = None
+    u._work()
+    assert seen[-1][:2] == ("99.0", 100) and not c.update_btn.isHidden()

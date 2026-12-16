@@ -8,6 +8,10 @@ Italiano | [English](README.md)
 
 Programma di karaoke per Windows: una libreria di brani tua, testo a tempo su una seconda finestra o sulla TV, una coda dei cantanti, e gli ospiti che aggiungono brani dal telefono.
 
+Se ti è utile, puoi offrirmi un caffè:
+
+[![Offrimi un caffè](https://img.shields.io/badge/Offrimi%20un%20caff%C3%A8-Ko--fi-ff5e5b?logo=ko-fi&logoColor=white)](https://ko-fi.com/guze96)
+
 ## Installazione
 
 Windows 10 o 11, a 64 bit.

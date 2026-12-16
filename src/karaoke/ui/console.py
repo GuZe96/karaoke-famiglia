@@ -46,6 +46,7 @@ from karaoke.ui.lyrics_view import CASES
 
 FILTER = "*.mp4 *.mkv *.webm *.mp3 *.m4a *.flac *.wav"
 IMPORT_FILTER = "*.mp4 *.mkv *.webm *.mp3 *.m4a *.flac *.wav *.lrc *.cdg *.zip"
+HINT = "Doppio clic: in coda  ·  clic destro: altre azioni  ·  trascina qui i file"
 KIND_TAG = {"cdg": "CDG", "video": "video", "audio": "LRC"}
 
 
@@ -318,7 +319,7 @@ class Console(QMainWindow):
         self.update_btn.setObjectName("primary")
         self.update_btn.hide()
         b.addWidget(self.update_btn)
-        self.hint = hint = QLabel(tr("Doppio clic: in coda  ·  clic destro: altre azioni  ·  trascina qui i file"))
+        self.hint = hint = QLabel(tr(HINT))
         hint.setObjectName("muted")
         b.addWidget(hint, 1, Qt.AlignRight)
         v.addLayout(b)
@@ -636,7 +637,11 @@ class Console(QMainWindow):
     def use_updater(self, updater) -> None:
         self.updater = updater
         updater.ready.connect(self._update_ready)
+        updater.progress.connect(self._update_progress)
         updater.start()
+
+    def _update_progress(self, version: str, percent: int) -> None:
+        self.hint.setText(tr("Scarico la versione {}: {}%", version, percent) if percent >= 0 else tr(HINT))
 
     def _update_ready(self, version: str) -> None:
         self._update = self._update_version = version

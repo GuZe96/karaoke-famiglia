@@ -51,15 +51,15 @@ def _latest() -> dict:
         return json.loads(r.read())
 
 
-def find_update(release: dict, current: str = __version__) -> tuple[str, str, str] | None:
-    """(versione, indirizzo, sha256) se la release è più nuova e ha il pacchetto con la sua impronta."""
+def find_update(release: dict, current: str = __version__) -> tuple[str, str, str, int] | None:
+    """(versione, indirizzo, sha256, byte) se la release è più nuova e ha il pacchetto con la sua impronta."""
     version = parse_version(release.get("tag_name") or "")
     if not version or version <= parse_version(current) or release.get("draft") or release.get("prerelease"):
         return None
     for a in release.get("assets") or []:
         kind, _, digest = (a.get("digest") or "").partition(":")
         if a.get("name") == ASSET and kind == "sha256" and digest:
-            return ".".join(map(str, version)), a["browser_download_url"], digest
+            return ".".join(map(str, version)), a["browser_download_url"], digest, a.get("size") or 0
     return None
 
 
@@ -72,13 +72,14 @@ def ready_version(app: Path) -> str:
     return version if parse_version(version) > parse_version(__version__) else ""
 
 
-def prepare(app: Path, version: str, url: str, sha256: str, stopped=lambda: False) -> None:
+def prepare(app: Path, version: str, url: str, sha256: str, size: int = 0, percent=lambda _p: None,
+            stopped=lambda: False) -> None:
     folder = staging(app).with_suffix(".tmp")  # una versione già pronta resta usabile finché questa non è completa
     archive = app / f"{PART}{version}.zip"  # fuori dalla cartella: se la rete cade si riprende da dove era arrivato
     for old in app.glob(PART + "*"):
         if not old.name.startswith(archive.name):
             old.unlink(missing_ok=True)
-    deps.download(url, archive, sha256, lambda _n: None, stopped)
+    deps.download(url, archive, sha256, lambda done: percent(100 * done // size) if size else None, stopped)
     shutil.rmtree(folder, ignore_errors=True)
     with zipfile.ZipFile(archive) as z:
         z.extractall(folder)
@@ -193,6 +194,7 @@ def cleanup(app: Path) -> None:
 
 class Updater(QObject):
     ready = Signal(str)  # versione pronta: manca solo il riavvio
+    progress = Signal(str, int)  # versione, percentuale scaricata; -1 = interrotto
 
     def __init__(self, app: Path, parent=None):
         super().__init__(parent)
@@ -225,9 +227,16 @@ class Updater(QObject):
             found = find_update(_latest())
             have = ready_version(self.app)
             if found and parse_version(found[0]) > parse_version(have or __version__):
-                prepare(self.app, *found, stopped=lambda: self._stop)
-        except Exception:
-            pass  # niente rete, GitHub occupato, disco pieno: si riprova fra 5 minuti
+                shown = [-1]
+
+                def percent(p: int) -> None:
+                    if p != shown[0]:
+                        shown[0] = p
+                        self.progress.emit(found[0], p)
+                prepare(self.app, *found, percent=percent, stopped=lambda: self._stop)
+        except Exception:  # niente rete, GitHub occupato, disco pieno: si riprova fra 5 minuti
+            if not self._stop:
+                self.progress.emit("", -1)
         have = ready_version(self.app)
         if have and have != self._told and not self._stop:
             self._told = have
