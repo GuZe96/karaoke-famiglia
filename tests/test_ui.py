@@ -481,6 +481,76 @@ def test_volume_and_mute_stay_in_sync_everywhere(qtbot, tmp_path):
         assert not x.mic.isEnabled() and not x.mute.isEnabled() and x.base.isEnabled()
 
 
+class FakeEngine:
+    made = []
+
+    def __init__(self, mics, out, **kw):
+        self.mics, self.out, self.kw, self.failed, self.lost, self.stopped = mics, out, kw, set(), False, False
+        FakeEngine.made.append(self)
+
+    def start(self):
+        self.failed = {m.device for m in self.mics} & {99}
+
+    def stop(self):
+        self.stopped = True
+
+    def set_mic(self, i, volume, muted):
+        self.mics[i].volume, self.mics[i].muted = volume, muted
+
+    def set_level(self, _v):
+        pass
+
+    set_volume = set_muted = set_reverb = set_gate = set_feedback = set_level
+
+
+def mic_console(qtbot, tmp_path, monkeypatch, settings, ins=("Uno", "Due", "Tre"), first=10):
+    from karaoke.audio.devices import DeviceInfo
+    from karaoke.ui import console as mod
+    FakeEngine.made = []
+    monkeypatch.setattr(mod, "MicEngine", FakeEngine)
+    monkeypatch.setattr(mod.devices, "input_devices",
+                        lambda: [DeviceInfo(first + i, n, 1, 0, 48000.0) for i, n in enumerate(ins)])
+    monkeypatch.setattr(mod.devices, "output_devices", lambda: [DeviceInfo(1, "Casse", 0, 2, 48000.0),
+                                                                DeviceInfo(2, "TV", 0, 2, 48000.0)])
+    c = Console(FakePlayer(), settings, Library(tmp_path / "lib"), config_path=tmp_path / "c.json", interstitial_ms=0)
+    qtbot.addWidget(c)
+    return c
+
+
+def test_old_single_mic_becomes_mic_1(qtbot, tmp_path, monkeypatch):
+    c = mic_console(qtbot, tmp_path, monkeypatch, Settings(mic_input_device=11, mic_output_device=2, mic_volume=70))
+    assert [m["input"] for m in c.settings.mics] == ["Due", "", "", ""] and c.settings.mic_output_device == "TV"
+    eng, = FakeEngine.made
+    assert [(m.device, m.volume) for m in eng.mics] == [(11, 1.0)] and eng.out == 2 and eng.kw["volume"] == 0.7
+
+
+def test_four_mics_levels_and_saved_by_name(qtbot, tmp_path, monkeypatch):
+    c = mic_console(qtbot, tmp_path, monkeypatch, Settings())
+    assert [c.audio_form.isRowVisible(r) for r in c.mic_rows] == [True, False, False, False]
+    c.mic_ins[2].setCurrentIndex(c.mic_ins[2].findData("Tre"))
+    assert FakeEngine.made[0].stopped and c.mic is FakeEngine.made[1]
+    c.mic_vols[2].setValue(40)
+    c.mic_mutes[0].setChecked(True)
+    assert len(FakeEngine.made) == 2  # volume e muto non fanno ripartire l'audio
+    assert [(m.device, m.volume, m.muted) for m in c.mic.mics] == [(10, 1.0, True), (12, 0.4, False)]
+    assert c.audio_form.isRowVisible(c.mic_rows[2]) and not c.audio_form.isRowVisible(c.mic_rows[1])
+    s = Settings.load(tmp_path / "c.json")
+    c2 = mic_console(qtbot, tmp_path / "b", monkeypatch, s, first=50)  # i numeri di Windows sono cambiati
+    assert [(m.device, m.volume, m.muted) for m in c2.mic.mics] == [(50, 1.0, True), (52, 0.4, False)]
+
+
+def test_missing_and_unplugged_mics(qtbot, tmp_path, monkeypatch):
+    mics = [{"input": n, "volume": 100, "muted": False} for n in ("Uno", "Sparito", "Due")]
+    c = mic_console(qtbot, tmp_path, monkeypatch, Settings(mics=mics, mic_output_device="Casse"))
+    assert [m.device for m in c.mic.mics] == [10, 11] and "Sparito" in c.status.text()
+    assert c.settings.mics[1]["input"] == "Sparito"  # la scelta resta per quando torna
+    c._ins["Due"] = (99, 0)  # scollegato: non si riapre
+    c.mic.lost = True
+    c._refresh_position()
+    assert FakeEngine.made[0].stopped and c.mic is FakeEngine.made[1]
+    assert "Due" in c.status.text() and "Uno" not in c.status.text()
+
+
 def test_right_click_on_song_opens_menu(qtbot, tmp_path, samples):
     c = make_console(qtbot, tmp_path)
     import_and_wait(qtbot, c, [samples["mp3"].parent])

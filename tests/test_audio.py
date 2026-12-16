@@ -1,9 +1,9 @@
 import numpy as np
 import pytest
 
-from karaoke.audio.devices import make_test_tone
+from karaoke.audio.devices import DeviceInfo, make_test_tone, mic_inputs
 from karaoke.audio.effects import MicProcessor
-from karaoke.audio.mic_engine import MicEngine
+from karaoke.audio.mic_engine import DriftBuffer, Mic, MicEngine
 
 SR = 48000
 
@@ -60,28 +60,135 @@ def test_shape_preserved_stereo():
     assert out.shape == (256, 2) and out.dtype == np.float32
 
 
-def test_engine_mixes_channels_to_stereo(monkeypatch):
-    import karaoke.audio.mic_engine as me
-    monkeypatch.setattr(me.sd, "query_devices", lambda d=None, k=None: {"default_samplerate": SR})
-    eng = MicEngine(0, 1, input_channels=(0, 2), volume=1.0, reverb=0.0)
-    indata = np.zeros((4800, 3), np.float32)
-    indata[:, 0] = sine()[:, 0]
+def mix(eng, blocks, times=5):
     out = np.zeros((4800, 2), np.float32)
-    for _ in range(3):
-        eng.process_block(indata, out)
-    assert np.abs(out[:, 0]).max() > 0.1 and np.allclose(out[:, 0], out[:, 1])
+    for _ in range(times):
+        eng.process_block(blocks, out)
+    return out
+
+
+def test_engine_mixes_channels_and_devices_to_stereo():
+    two = np.hstack([np.zeros((4800, 1), np.float32), sine()])
+    for mics, blocks in (([Mic(0, 1)], {0: two}), ([Mic(0, 0), Mic(5, 0)], {0: two, 5: sine()})):
+        out = mix(MicEngine(mics, 1, sample_rate=SR, volume=1.0, reverb=0.0), blocks)
+        assert np.abs(out[:, 0]).max() > 0.1 and np.allclose(out[:, 0], out[:, 1])
+    assert np.abs(mix(MicEngine([Mic(0, 0)], 1, sample_rate=SR, reverb=0.0), {0: two})).max() < 1e-4
 
 
 def test_engine_rejects_more_than_four_mics():
     with pytest.raises(ValueError):
-        MicEngine(0, 1, sample_rate=SR, input_channels=(0, 1, 2, 3, 4))
+        MicEngine([Mic(0)] * 5, 1, sample_rate=SR)
 
 
-def test_engine_controls_apply_to_all():
-    eng = MicEngine(0, 1, sample_rate=SR, input_channels=(0, 1))
+def test_each_mic_has_its_volume_and_mute():
+    eng = MicEngine([Mic(0), Mic(1, volume=0.5)], 1, sample_rate=SR, volume=0.6, reverb=0.0)
+    assert [p.volume for p in eng.processors] == [0.6, 0.3]
+    eng.set_volume(0.8)
+    eng.set_mic(1, 0.25, True)
+    assert [(p.volume, p.muted) for p in eng.processors] == [(0.8, False), (0.2, True)]
+    assert np.abs(mix(eng, {1: sine()})).max() < 1e-4  # muto solo il secondo
+    assert np.abs(mix(eng, {0: sine()})).max() > 0.1
     eng.set_muted(True)
-    eng.set_volume(0.3)
-    assert all(p.muted and p.volume == 0.3 for p in eng.processors)
+    assert all(p.muted for p in eng.processors)
+    eng.set_muted(False)
+    assert [p.muted for p in eng.processors] == [False, True]  # il muto generale non cancella quello del singolo
+
+
+def test_four_loud_mics_do_not_clip():
+    eng = MicEngine([Mic(i) for i in range(4)], 9, sample_rate=SR, volume=1.0, reverb=0.0)
+    assert np.abs(mix(eng, {i: sine(amp=1.0) for i in range(4)})).max() <= 1.0
+
+
+@pytest.mark.parametrize("rate", [1 - 3e-4, 1, 1 + 3e-4])
+def test_buffer_follows_a_clock_that_drifts(rate):
+    """Dieci minuti con un microfono più lento o più veloce dell'uscita: mai un buco, ritardo sempre piccolo."""
+    b, sent = DriftBuffer(1, SR), 0
+    worst = 0
+    for i in range(60_000):
+        n = int((i + 1) * 480 * rate) - sent
+        sent += n
+        b.write(np.ones((n, 1), np.float32))
+        out = b.read(480)
+        assert out.shape == (480, 1)
+        if i > 10:
+            assert out.min() > 0.99
+            worst = max(worst, len(b._buf))
+    assert worst < SR * 0.04
+
+
+def test_buffer_adapts_to_a_mic_that_delivers_in_bursts():
+    b, holes = DriftBuffer(1, SR), []
+    for i in range(3000):
+        if i % 3 == 2:  # tre blocchi insieme ogni 30 ms
+            b.write(np.ones((1440, 1), np.float32))
+        holes.append(not b.read(480).any())
+    assert not any(holes[300:]) and len(b._buf) < SR * 0.08
+
+
+def test_buffer_drops_a_long_delay():
+    b = DriftBuffer(1, SR)
+    b.write(np.ones((1200, 1), np.float32))
+    b.read(480)
+    b.write(np.ones((3200, 1), np.float32))
+    for _ in range(300):  # 3 secondi
+        b.write(np.ones((480, 1), np.float32))
+        assert b.read(480).min() > 0.99
+    assert len(b._buf) < SR * 0.03
+
+
+def test_buffer_recovers_after_a_stall():
+    b = DriftBuffer(1, SR)
+    for _ in range(100):
+        b.write(np.ones((480, 1), np.float32))
+    assert len(b._buf) <= b.limit
+    for _ in range(10):
+        b.write(np.ones((480, 1), np.float32))
+        out = b.read(480)
+    assert out.min() == 1.0
+    for _ in range(10):
+        out = b.read(480)
+    assert not out.any()  # microfono fermo: silenzio
+
+
+class FakeStream:
+    def __init__(self, log, device, bad):
+        if device in bad:
+            raise RuntimeError("scollegato")
+        self.device, self.active = device, False
+        log.append(self)
+
+    def start(self):
+        self.active = True
+
+    def stop(self):
+        self.active = False
+
+    def close(self):
+        self.closed = True
+
+
+def test_missing_device_does_not_stop_the_others(monkeypatch):
+    import karaoke.audio.mic_engine as me
+    log, bad = [], {0, 3}
+    monkeypatch.setattr(me.sd, "query_devices", lambda d=None, k=None: {"default_samplerate": 44100.0,
+                                                                         "max_input_channels": 2})
+    monkeypatch.setattr(me.sd, "Stream", lambda **k: FakeStream(log, k["device"][0], bad))
+    monkeypatch.setattr(me.sd, "InputStream", lambda **k: FakeStream(log, k["device"], bad))
+    eng = MicEngine([Mic(0), Mic(1), Mic(2), Mic(3)], 9, sample_rate=SR)
+    eng.start()
+    assert [s.device for s in log] == [1, 2] and eng.failed == {0, 3} and not eng.lost
+    log[1].active = False  # scollegato mentre si canta
+    assert eng.lost
+    eng.stop()
+    assert all(s.closed for s in log) and not eng.running
+    bad |= {1, 2}
+    with pytest.raises(RuntimeError):
+        eng.start()
+
+
+def test_mic_names_survive_twins_and_channels():
+    devs = [DeviceInfo(3, "USB", 1, 0, SR), DeviceInfo(7, "USB", 1, 0, SR), DeviceInfo(8, "Scheda", 2, 0, SR)]
+    assert mic_inputs(devs) == {"USB": (3, 0), "USB #2": (7, 0), "Scheda · ch 1": (8, 0), "Scheda · ch 2": (8, 1)}
 
 
 def test_test_tone():

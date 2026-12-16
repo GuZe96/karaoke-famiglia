@@ -45,12 +45,13 @@ def migrate_old_config() -> None:
 @dataclass
 class Settings:
     mic_mode: str = "usb"  # "usb" = microfono nel PC; "mixer" = solo musica al mixer
-    mic_input_device: int | None = None
-    mic_output_device: int | None = None
+    mics: list | None = None  # fino a 4: {"input": nome dell'ingresso, "volume": 0-100, "muted": bool}
+    mic_input_device: int | None = None  # fino alla 1.2.2: il numero dell'unico microfono (diventa il Microfono 1)
+    mic_output_device: str | int | None = None  # nome (un numero fino alla 1.2.2)
     music_output_device: str = "auto"  # nome dispositivo mpv
     lyrics_delay_ms: int = 0  # >0: il testo compare più tardi
     base_volume: int = 80
-    mic_volume: int = 60
+    mic_volume: int = 60  # volume generale dei microfoni
     reverb: int = 25
     mic_muted: bool = False
     theme: str = "Rosso"

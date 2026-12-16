@@ -195,6 +195,14 @@ Dove le note sopra la contraddicono, vale questa parte.
 - **Pubblicare una versione**: alzare `__version__`, `installer\build.ps1`, release `vX.Y.Z` con `release\Soprano-portable.zip`.
 - Licenza GPL-3.0-or-later, obbligata da pedalboard (GPLv3). README in inglese (`README.md`) e italiano (`README.it.md`).
 
+## Fino a 4 microfoni (16 dicembre 2026, non provato con più microfoni veri)
+
+- `Settings.mics` (4 voci: ingresso per nome, volume, muto); `mic_input_device` serve solo a convertire le impostazioni fino alla 1.2.2.
+- `audio/mic_engine.py`: il primo apparecchio che si apre lavora nello stesso flusso dell'uscita; gli altri passano da `DriftBuffer`
+  (riserva 15-40 ms che compensa gli orologi diversi). Microfono scollegato: `lost` -> si riparte con gli altri; quando torna serve riavviare l'app.
+- **Non aprire i dispositivi audio del PC nelle prove** senza chiedere all'utente: una prova sul cavo virtuale VB-CABLE gli ha fatto
+  arrivare un suono fortissimo (il cavo era sia ingresso sia uscita: un anello). Usare simulazioni.
+
 ## Ripartire da un clone (PC nuovo)
 
 ```powershell

@@ -42,6 +42,23 @@ def output_devices() -> list[DeviceInfo]:
     return [d for d in list_devices() if d.max_output > 0]
 
 
+def by_name(devs: list[DeviceInfo]) -> dict[str, DeviceInfo]:
+    """Per nome, perché il numero cambia quando si collega qualcosa; due apparecchi con lo stesso nome restano distinti."""
+    out: dict[str, DeviceInfo] = {}
+    for d in devs:
+        name, n = d.name, 2
+        while name in out:
+            name, n = f"{d.name} #{n}", n + 1
+        out[name] = d
+    return out
+
+
+def mic_inputs(devs: list[DeviceInfo]) -> dict[str, tuple[int, int]]:
+    """Ogni canale di ogni ingresso è un microfono possibile: nome -> (apparecchio, canale)."""
+    return {name if d.max_input == 1 else f"{name} · ch {ch + 1}": (d.index, ch)
+            for name, d in by_name(devs).items() for ch in range(d.max_input)}
+
+
 def make_test_tone(sample_rate: int, seconds: float = 1.0, freq: float = 440.0) -> np.ndarray:
     t = np.arange(int(sample_rate * seconds)) / sample_rate
     tone = 0.2 * np.sin(2 * np.pi * freq * t)
