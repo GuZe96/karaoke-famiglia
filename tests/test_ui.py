@@ -664,6 +664,27 @@ def test_looks_menu_changes_everything_live_and_is_saved(qtbot, tmp_path, sample
     c.party.close()
 
 
+@pytest.mark.parametrize("how", ["esc", "double", "outside"])
+def test_looks_menu_closes(qtbot, tmp_path, how):
+    from PySide6.QtCore import QPoint, Qt
+    c = make_console(qtbot, tmp_path)
+    c.show()
+    c.look_btn.click()
+    menu = c.looks
+    with qtbot.waitSignal(menu.destroyed, timeout=1000):
+        if how == "esc":
+            qtbot.keyClick(menu, Qt.Key_Escape)
+        elif how == "double":
+            pos = menu.visualItemRect(menu.item(1)).center()
+            qtbot.mouseClick(menu.viewport(), Qt.LeftButton, pos=pos)
+            chosen = menu.item(1).data(Qt.UserRole)
+            qtbot.mouseDClick(menu.viewport(), Qt.LeftButton, pos=pos)
+        else:
+            qtbot.mouseClick(menu, Qt.LeftButton, pos=QPoint(-20, -20))
+    if how == "double":
+        assert c.settings.theme == chosen
+
+
 def test_book_look_sorts_by_title_and_jumps_to_letter(qtbot, tmp_path, samples):
     from PySide6.QtCore import Qt
     from PySide6.QtWidgets import QPushButton

@@ -5,7 +5,7 @@ import sqlite3
 
 from pathlib import Path
 
-from PySide6.QtCore import QSize, QThread, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QSize, QThread, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
                                QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                QMainWindow, QMessageBox, QProgressBar, QPushButton, QSizePolicy, QSlider, QSpinBox,
@@ -58,6 +58,23 @@ def _slider(value: int) -> QSlider:
     s.setRange(0, 100)
     s.setValue(value)
     return s
+
+
+class _PopupList(QListWidget):
+    """Lista usata come menu: QListWidget da sola ignora Esc e il clic fuori."""
+
+    def keyPressEvent(self, ev) -> None:
+        if ev.key() == Qt.Key_Escape:
+            self.close()
+        else:
+            super().keyPressEvent(ev)
+
+    def event(self, ev) -> bool:
+        # il clic fuori arriva qui e non a mousePressEvent: QAbstractScrollArea lo scarta
+        if ev.type() == QEvent.MouseButtonPress and not self.rect().contains(ev.position().toPoint()):
+            self.close()
+            return True
+        return super().event(ev)
 
 
 class ImportWorker(QThread):
@@ -925,8 +942,8 @@ class Console(QMainWindow):
         self.queue_head.setText(tr(t.after).upper() if t.look == "tele" else tr(t.after))
 
     def show_looks(self) -> None:
-        """Le grafiche in miniatura. Resta aperto: si provano una dopo l'altra (anche con le frecce), Esc o un clic fuori chiude."""
-        self.looks = menu = QListWidget(self)
+        """Le grafiche in miniatura. Un clic (o le frecce) prova e il menu resta aperto; doppio clic, Invio, Esc o un clic fuori chiudono."""
+        self.looks = menu = _PopupList(self)
         menu.setWindowFlags(Qt.Popup)
         menu.setAttribute(Qt.WA_DeleteOnClose)
         menu.setAccessibleName(tr("Grafica"))
@@ -939,6 +956,7 @@ class Console(QMainWindow):
             if t.name == self.settings.theme:
                 menu.setCurrentItem(it)
         menu.currentItemChanged.connect(lambda it, _old: self.set_theme(it.data(Qt.UserRole)))
+        menu.itemActivated.connect(lambda _: menu.close())  # doppio clic o Invio
         menu.resize(290, 64 * menu.count() + 4)
         corner = self.look_btn.mapToGlobal(self.look_btn.rect().bottomRight())
         menu.move(corner.x() - menu.width(), corner.y() + 4)
