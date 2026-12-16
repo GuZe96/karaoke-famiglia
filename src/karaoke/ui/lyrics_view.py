@@ -9,10 +9,12 @@ from PySide6.QtWidgets import QWidget
 
 from karaoke.lyrics.lrc import EMPTY, CursorState, Line
 from karaoke.ui.lyrics_bg import ANIMATED, paint_background
-from karaoke.ui.theme import DEFAULT, INK, MUTED, PAPER, Theme, get, text_font, title_font
+from karaoke.ui.looks import TAPE_STRIPES, fit, singer_font, stage_brush
+from karaoke.ui.theme import DEFAULT, INK, Theme, get, text_font, title_font
 
 # colori di riempimento per voce: 1 = M, 2 = F, 3 = insieme (0 = colore del tema); leggibili sulla carta
 VOICE_FILL = {1: QColor("#0b5fc4"), 2: QColor("#c2187a"), 3: QColor("#0f7a3c")}
+VOICE_FILL_DARK = {1: QColor("#6fe0ff"), 2: QColor("#ff9ccf"), 3: QColor("#7dff8c")}  # sul blu, senza striscia
 CASES = {"normale": "Come nel testo", "maiuscolo": "TUTTO MAIUSCOLO", "minuscolo": "tutto minuscolo"}
 
 
@@ -64,7 +66,7 @@ class LyricsView(QWidget):
         super().hideEvent(ev)
 
     def set_theme(self, t: Theme) -> None:
-        self.theme, self.fill = t, QColor(t.accent)
+        self.theme, self.fill = t, QColor(t.sung or t.accent)
         self.update()
 
     def set_case(self, case: str) -> None:
@@ -93,12 +95,7 @@ class LyricsView(QWidget):
 
     # --- disegno ---
     def _fit_font(self, text: str, base_px: float, max_w: float) -> QFont:
-        px = base_px
-        while True:
-            f = title_font(max(px, 8))
-            if QFontMetricsF(f).horizontalAdvance(text) <= max_w or px <= 12:
-                return f
-            px *= 0.92
+        return fit(lambda px: title_font(px, self.theme), text, base_px, max_w)
 
     def _draw_line(self, p: QPainter, line: Line, fills, cy: float, base_px: float, waiting: bool = False) -> None:
         """waiting: la riga non è ancora cominciata, resta in grigio."""
@@ -111,22 +108,41 @@ class LyricsView(QWidget):
         widths = [fm.horizontalAdvance(text) for text in words]
         x = (w - (sum(widths) + space * (len(widths) - 1))) / 2
         base = cy + fm.ascent() / 2 - fm.descent() / 2
+        t = self.theme
+        fill_color = (VOICE_FILL if t.band else VOICE_FILL_DARK).get(line.voice, self.fill)
         for text, ww, fill in zip(words, widths, fills):
-            p.setPen(QColor(MUTED if waiting else INK))
+            p.setPen(QColor(t.waiting if waiting else t.lyric))
             p.drawText(int(x), int(base), text)
             if fill > 0:
                 p.save()
-                p.setClipRect(QRectF(x, cy - fm.height(), ww * fill, fm.height() * 2))
-                p.setPen(VOICE_FILL.get(line.voice, self.fill))
+                if t.look == "book":  # la parola cantata è evidenziata, non colorata
+                    done = QRectF(x - space * 0.2, cy - fm.height() * 0.46, (ww + space * 0.4) * fill, fm.height() * 0.92)
+                    p.fillRect(done, fill_color)
+                    p.setClipRect(done)
+                    p.setPen(QColor(t.on_accent))
+                else:
+                    p.setClipRect(QRectF(x, cy - fm.height(), ww * fill, fm.height() * 2))
+                    p.setPen(fill_color)
                 p.drawText(int(x), int(base), text)
                 p.restore()
             x += ww + space
 
     def _band(self, p: QPainter, top: float, height: float) -> None:
-        """Striscia di carta da un bordo all'altro, come un'etichetta del juke-box."""
-        w, edge = self.width(), self.height() * 0.018
-        p.fillRect(QRectF(0, top - edge, w, height + 2 * edge), QColor(self.theme.side))
-        p.fillRect(QRectF(0, top, w, height), QColor(PAPER))
+        """Striscia da un bordo all'altro sotto il testo. Le grafiche senza striscia ce l'hanno solo sopra video e immagini."""
+        t, w, edge = self.theme, self.width(), self.height() * 0.018
+        if not t.band:
+            if self.overlay or self._on_image():
+                p.fillRect(QRectF(0, top, w, height), QColor(t.cab))
+            return
+        if t.look == "tape":
+            for i, color in enumerate(TAPE_STRIPES[0]):
+                p.fillRect(QRectF(0, top - edge * (3 - i), w, edge + 1), QColor(color))
+        elif t.look == "juke":
+            p.fillRect(QRectF(0, top - edge, w, height + 2 * edge), QColor(t.side))
+        p.fillRect(QRectF(0, top, w, height), QColor(t.paper))
+
+    def _on_image(self) -> bool:
+        return self.bg_mode == "immagine" and self._bg_image is not None
 
     def _draw_lyrics(self, p: QPainter, st: CursorState, top: float, height: float, px: float) -> None:
         self._band(p, top, height)
@@ -141,7 +157,7 @@ class LyricsView(QWidget):
         p.setBrush(QColor(INK))
         p.drawEllipse(box)
         p.setPen(QColor("#ffffff"))
-        p.setFont(title_font(size * 0.56))
+        p.setFont(title_font(size * 0.56, self.theme))
         p.drawText(box, Qt.AlignCenter, str(n))
 
     def paintEvent(self, _ev):
@@ -156,9 +172,9 @@ class LyricsView(QWidget):
                     self._draw_countdown(p, st.countdown, h * 0.27, h * 0.13)
             p.end()
             return
-        cab = QColor(self.theme.cab)
-        paint_background(p, w, h, self.bg_mode, time.monotonic() - self._t0, cab, cab, QColor(self.theme.side),
-                         self._bg_image)
+        t = self.theme
+        paint_background(p, w, h, self.bg_mode, time.monotonic() - self._t0, stage_brush(t, w),
+                         QColor(t.side if t.look == "post" else t.cab), QColor(t.on_cab_mark), self._bg_image)
         top, height = h * 0.29, h * 0.42
         if st.main is not None:
             self._draw_lyrics(p, st, top, height, h * 0.115)
@@ -166,27 +182,28 @@ class LyricsView(QWidget):
             self._band(p, top, height)
             lines = self._message.split("\n")
             step = height / len(lines)
-            p.setPen(QColor(INK))
+            p.setPen(QColor(t.lyric))
             for i, text in enumerate(lines):
                 p.setFont(self._fit_font(text, h * 0.11, w * 0.92))
                 p.drawText(QRectF(0, top + step * i, w, step), Qt.AlignCenter, text)
         m = w * 0.04
         half = w / 2 - m * 1.5
-        p.setPen(QColor("#ffffff"))
+        p.setPen(QColor("#ffffff" if self._on_image() else t.on_cab))  # l'immagine è scurita
         if self._singer:
-            p.setFont(self._fit_font(self._singer, h * 0.085, half))
+            p.setFont(fit(singer_font(t), self._singer, h * 0.085, half))
             p.drawText(QRectF(m, h * 0.06, half, h * 0.14), Qt.AlignLeft | Qt.AlignVCenter, self._singer)
         if self._title:
-            p.setFont(text_font(h * 0.036, True))
+            p.setFont(text_font(h * 0.036, True, t))
             p.drawText(QRectF(w - m - half, h * 0.06, half, h * 0.14),
                        Qt.AlignRight | Qt.AlignVCenter | Qt.TextWordWrap, self._title)
         if self._next:
-            p.setFont(text_font(h * 0.04, True))
+            p.setFont(text_font(h * 0.04, True, t))
             p.drawText(QRectF(m, h * 0.80, w - 2 * m, h * 0.08), Qt.AlignLeft | Qt.AlignVCenter,
                        p.fontMetrics().elidedText(self._next, Qt.ElideRight, int(w - 2 * m)))
         if st.main is not None and st.countdown is not None:
             self._draw_countdown(p, st.countdown, h * 0.15, h * 0.17)
         bar_h = max(6, int(h * 0.016))
-        p.fillRect(QRectF(0, h - bar_h, w, bar_h), QColor(self.theme.well))
-        p.fillRect(QRectF(0, h - bar_h, w * self._progress, bar_h), QColor(self.theme.side))
+        p.fillRect(QRectF(0, h - bar_h, w, bar_h), QColor(t.well))
+        p.fillRect(QRectF(0, h - bar_h, w * self._progress, bar_h),
+                   QColor(t.side if t.look == "juke" else t.accent))
         p.end()

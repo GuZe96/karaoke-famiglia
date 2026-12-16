@@ -11,7 +11,8 @@ for pkg in ("yt_dlp", "yt_dlp_ejs", "pedalboard", "sounddevice", "mpv", "qrcode"
         datas += d; binaries += b; hidden += h
     except Exception:
         pass
-datas += [(str(root / "src" / "karaoke" / "deps.json"), "karaoke"), (str(root / "LICENSE"), ".")]
+datas += [(str(root / "src" / "karaoke" / "deps.json"), "karaoke"), (str(root / "LICENSE"), "."),
+          (str(root / "src" / "karaoke" / "fonts"), "karaoke/fonts")]
 # libmpv, FFmpeg e Deno non si includono: li scarica il programma al primo avvio (src/karaoke/deps.py)
 
 a = Analysis([str(root / "src" / "karaoke" / "__main__.py")], pathex=[str(root / "src")],

@@ -5,7 +5,7 @@ import math
 import random
 
 from PySide6.QtCore import QPointF, Qt
-from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPixmap, QRadialGradient
+from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPainterPath, QPixmap, QRadialGradient, qGray
 
 MODES = {"classico": "Sfumato fisso", "aurora": "Aurora", "particelle": "Note che salgono",
          "onde": "Onde", "immagine": "Immagine"}
@@ -22,19 +22,18 @@ def _alpha(c: QColor, a: int) -> QColor:
     return c
 
 
-def paint_background(p: QPainter, w: int, h: int, mode: str, t: float, bg1: QColor, bg2: QColor, accent: QColor,
+def paint_background(p: QPainter, w: int, h: int, mode: str, t: float, base: QBrush, glow: QColor, accent: QColor,
                      image: QPixmap | None = None) -> None:
-    g = QLinearGradient(0, 0, 0, h)
-    g.setColorAt(0, bg1)
-    g.setColorAt(1, bg2)
-    p.fillRect(0, 0, w, h, g)
+    """base: fondo della grafica; glow: colore da cui nascono gli aloni dell'aurora."""
+    p.fillRect(0, 0, w, h, base)
     if mode == "immagine" and image is not None and not image.isNull():
         s = image.scaled(w, h, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
         p.drawPixmap((w - s.width()) // 2, (h - s.height()) // 2, s)
         p.fillRect(0, 0, w, h, QColor(0, 0, 0, 120))  # scurisce: il testo deve restare leggibile
     elif mode == "aurora":
         r = max(w, h) * 0.6
-        for i, col in enumerate((bg1.lighter(135), bg2.darker(230), bg1.darker(160))):  # mai chiari: sopra c'è testo bianco
+        light = qGray(glow.rgb()) > 128  # sui fondi scuri mai aloni chiari (sopra c'è testo bianco), sui chiari mai scuri
+        for i, col in enumerate((glow.lighter(135), glow.darker(125 if light else 230), glow.darker(112 if light else 160))):
             ph = t * (0.18 + 0.07 * i) + i * 2.1
             c = QPointF(w * (0.5 + 0.38 * math.sin(ph)), h * (0.5 + 0.35 * math.cos(ph * 1.3 + i)))
             rg = QRadialGradient(c, r)

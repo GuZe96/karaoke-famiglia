@@ -1,4 +1,4 @@
-"""Etichette del juke-box (libreria) e righe della coda, disegnate a mano."""
+"""Brani e coda, disegnati a mano: qui le etichette del juke-box, le altre grafiche in looks.py."""
 from __future__ import annotations
 
 import os
@@ -9,6 +9,7 @@ from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QStyle, QStyledItemDelegate
 
 from karaoke.ui.icons import draw_star
+from karaoke.ui.looks import QUEUES, ROWS, Row, initial, line, singer_font
 from karaoke.ui.theme import DEFAULT, INK, MUTED, PAPER, Theme, get, text_font, title_font
 
 _SONG = re.compile(r"^(★ )?(.*?)\s+\[([^\]]*)\]$")
@@ -56,10 +57,6 @@ def draw_art(p: QPainter, art: QPixmap, rect: QRectF) -> None:
     p.drawPixmap(rect, art, QRectF((art.width() - side) / 2, (art.height() - side) / 2, side, side))
 
 
-def _line(p: QPainter, rect: QRectF, text: str, align=Qt.AlignLeft) -> None:
-    p.drawText(rect, align | Qt.AlignVCenter, p.fontMetrics().elidedText(text, Qt.ElideRight, int(rect.width())))
-
-
 def _parse(index) -> tuple[bool, str, str, str, str]:
     """(preferito, artista, titolo, tipo, codice)"""
     text = index.data(Qt.DisplayRole) or ""
@@ -83,14 +80,26 @@ class TileDelegate(_Base):
     MIN_W, H, GAP = 250, 104, 4
 
     def sizeHint(self, option, index) -> QSize:
+        min_w, h = ROWS[self.theme.look][:2] if self.theme.look in ROWS else (self.MIN_W, self.H)
         w = option.widget.viewport().width() - 16 if option.widget is not None else self.MIN_W  # Qt tiene posto per la barra
-        return QSize(w // max(1, w // self.MIN_W), self.H)
+        return QSize(w // max(1, w // min_w) if min_w else w, h)
 
     def paint(self, p: QPainter, opt, index) -> None:
         p.save()
         fav, artist, title, kind, code = _parse(index)
         t = self.theme
         hover = bool(opt.state & QStyle.State_MouseOver)
+        if t.look in ROWS:
+            n, letter = index.row(), ""
+            if t.look == "book":
+                letter = initial(title)
+                if n and initial(_parse(index.siblingAtRow(n - 1))[2]) == letter:
+                    letter = ""
+            ROWS[t.look][2](p, QRectF(opt.rect), t, Row(
+                index.data(Qt.UserRole) or 0, n, fav, artist, title, kind, code, bool(opt.state & QStyle.State_Selected),
+                hover, load_art(index.data(COVER_ROLE)) if t.look == "tape" else None, letter))
+            p.restore()
+            return
         g = self.GAP
         r = QRectF(opt.rect).adjusted(g, g, -g, -g)
         p.fillRect(r, QColor("#ffffff" if hover else PAPER))
@@ -118,7 +127,7 @@ class TileDelegate(_Base):
                 p.drawText(area, Qt.AlignCenter | Qt.TextWordWrap, title)
                 break
         else:
-            _line(p, area, title, Qt.AlignHCenter)
+            line(p, area, title, Qt.AlignHCenter)
         p.setFont(text_font(12))
         p.setPen(QColor(MUTED))
         kw = p.fontMetrics().horizontalAdvance(kind)
@@ -129,7 +138,7 @@ class TileDelegate(_Base):
             x += 18
         p.setFont(text_font(13, True))
         p.setPen(QColor(INK))
-        _line(p, QRectF(x, band.top(), band.right() - 16 - kw - x, band.height()), artist)
+        line(p, QRectF(x, band.top(), band.right() - 16 - kw - x, band.height()), artist)
         if opt.state & QStyle.State_Selected:
             p.setPen(QPen(QColor(t.side), 4))
             p.setBrush(Qt.NoBrush)
@@ -151,7 +160,7 @@ class SongDelegate(_Base):
         sel = bool(opt.state & QStyle.State_Selected)
         hover = bool(opt.state & QStyle.State_MouseOver)
         r = QRectF(opt.rect).adjusted(2, 1, -2, -1)
-        p.fillRect(r, QColor(t.side if sel else "#ffffff" if hover else PAPER))
+        p.fillRect(r, QColor((t.side if t.look == "juke" else t.accent) if sel else "#ffffff" if hover else PAPER))
         tag = QRectF(r.left(), r.top(), 50, r.height())
         p.fillRect(tag, QColor(INK))
         p.setPen(QColor("#ffffff"))
@@ -165,9 +174,9 @@ class SongDelegate(_Base):
         p.drawText(QRectF(right, r.top(), 50, r.height()), Qt.AlignRight | Qt.AlignVCenter, kind)
         mid = x + (right - 24 - x) * 0.58
         p.setFont(title_font(14))
-        _line(p, QRectF(x, r.top(), mid - x - 10, r.height()), title)
+        line(p, QRectF(x, r.top(), mid - x - 10, r.height()), title)
         p.setFont(text_font(14))
-        _line(p, QRectF(mid, r.top(), right - 24 - mid, r.height()), artist)
+        line(p, QRectF(mid, r.top(), right - 24 - mid, r.height()), artist)
         p.restore()
 
 
@@ -175,33 +184,41 @@ class QueueDelegate(_Base):
     H = 58
 
     def sizeHint(self, option, index) -> QSize:
-        return QSize(100, self.H)
+        return QSize(100, self.H + 8 if self.theme.look == "book" else self.H)
 
     def paint(self, p: QPainter, opt, index) -> None:
         p.save()
+        t, q = self.theme, QUEUES[self.theme.look]
         text = index.data(Qt.DisplayRole) or ""
         m = _QUEUE.match(text)
         n, who, label, tone = (m.group(1), m.group(2), m.group(3), int(m.group(4))) if m else ("", "", text, 0)
         r = QRectF(opt.rect)
-        if opt.state & QStyle.State_Selected:
-            p.fillRect(r, QColor(PAPER))
-        elif opt.state & QStyle.State_MouseOver:
-            p.fillRect(r, QColor(255, 255, 255, 90))
-        p.fillRect(QRectF(r.left(), r.top(), r.width(), 2), QColor(INK))
-        p.setPen(QColor(INK))
-        p.setFont(title_font(20))
-        p.drawText(QRectF(r.left() + 4, r.top(), 38, r.height()), Qt.AlignLeft | Qt.AlignVCenter, n)
+        sel = bool(opt.state & QStyle.State_Selected)
+        if q.card:
+            r = r.adjusted(0, 0, -5, -8)
+            p.fillRect(r.translated(4, 4), QColor(t.well))
+        back = q.sel if sel else q.hover if opt.state & QStyle.State_MouseOver else q.card
+        if back:
+            p.fillRect(r, QColor(back))
+        if q.rule_h:
+            p.fillRect(QRectF(r.left(), r.top(), r.width(), q.rule_h), QColor(q.rule))
+        number, name, sub = (QColor(q.sel_ink if sel else c) for c in (q.number, q.name, q.sub))
+        p.setPen(number)
+        p.setFont(title_font(20, t))
+        p.drawText(QRectF(r.left() + (12 if q.card else 4), r.top(), 38, r.height()), Qt.AlignLeft | Qt.AlignVCenter, n)
         x, right = r.left() + 44, r.right() - 8
         if tone:
-            p.setFont(title_font(13))
+            p.setFont(title_font(13, t))
             p.drawText(QRectF(right - 40, r.top(), 40, r.height()), Qt.AlignRight | Qt.AlignVCenter, f"{tone:+d}")
             right -= 46
         artist, _, title = label.partition(" - ")
         if not title:
             artist, title = "", label
         singer = who if who != "—" else ""  # con il nome, il nome in grande; senza, il titolo
-        p.setFont(title_font(15))
-        _line(p, QRectF(x, r.top() + 8, right - x, 22), singer or title)
-        p.setFont(text_font(13))
-        _line(p, QRectF(x, r.top() + 30, right - x, 20), label if singer else artist)
+        p.setPen(name)
+        p.setFont(singer_font(t)(17 if t.look in ("tape", "book") else 15))
+        line(p, QRectF(x, r.top() + 5, right - x, 27), singer or title)
+        p.setPen(sub)
+        p.setFont(text_font(13, t=t))
+        line(p, QRectF(x, r.top() + 30, right - x, 22), label if singer else artist)
         p.restore()

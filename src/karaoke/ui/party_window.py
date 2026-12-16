@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWi
 
 from karaoke.i18n import tr
 from karaoke.ui.background import BackgroundRoot
+from karaoke.ui.looks import stage_brush
 from karaoke.ui.qr_widget import QrWidget
 
 
@@ -86,6 +87,9 @@ class PartyWindow(BackgroundRoot):
         self.pause_btn.toggled.connect(self._pause_toggled)
         self.exit_btn.clicked.connect(self.close)
         self.set_phone_url("")
+
+    def base_brush(self):
+        return stage_brush(self.theme, self.width())
 
     def add_volume_controls(self, controls: QWidget) -> None:
         self.volumes = controls

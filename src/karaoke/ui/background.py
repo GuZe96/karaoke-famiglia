@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QPainter, QPixmap
+from PySide6.QtGui import QBrush, QColor, QPainter, QPixmap
 from PySide6.QtWidgets import QWidget
 
 from karaoke.ui.theme import DEFAULT, Theme, get
@@ -37,11 +37,14 @@ class BackgroundRoot(QWidget):
         self._opacity = min(max(pct, 0), 100) / 100.0
         self.update()
 
+    def base_brush(self) -> QBrush:
+        return QBrush(QColor(self.theme.cab))
+
     def paintEvent(self, _ev) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.SmoothPixmapTransform)
-        t, w, h = self.theme, self.width(), self.height()
-        p.fillRect(self.rect(), QColor(t.cab))
+        w, h = self.width(), self.height()
+        p.fillRect(self.rect(), self.base_brush())
         if self._pix is not None:
             if self._scaled is None or self._scaled.size() != self.size():
                 self._scaled = self._pix.scaled(self.size(), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)

@@ -264,7 +264,7 @@ def test_theme_switch_applies_and_is_saved(qtbot, tmp_path):
     for name in theme.THEMES:
         c.theme_box.setCurrentIndex(c.theme_box.findData(name))
         assert c.settings.theme == name
-        assert c.karaoke.lyrics_view.fill.name() == theme.THEMES[name].accent
+        assert c.karaoke.lyrics_view.fill.name() == (theme.THEMES[name].sung or theme.THEMES[name].accent)
     assert theme.get("inesistente").name == theme.DEFAULT
 
 
@@ -559,3 +559,54 @@ def test_remove_lyrics_hides_them_at_once_and_keeps_a_copy(qtbot, tmp_path, samp
     assert (media.parent / (lrc.name + ".old")).read_text(encoding="utf-8") == "[00:01.00]Tanti auguri"
     c.remove_lyrics()  # niente da togliere: solo un messaggio
     assert "non ha un testo" in c.status.text()
+
+
+def test_looks_menu_changes_everything_live_and_is_saved(qtbot, tmp_path, samples):
+    from PySide6.QtCore import Qt
+    from karaoke.ui import theme
+    c = make_console(qtbot, tmp_path)
+    import_and_wait(qtbot, c, [samples["mp3"].parent])
+    c.show()
+    c.resize(1020, 780)
+    c.library.queue_add(c.library.search()[0].id)
+    c.library.queue_add(c.library.search()[1].id)
+    c.refresh_queue()
+    c.play_next()
+    playing = c.player.path
+    c.open_party()
+    c.look_btn.click()
+    menu = c.looks
+    assert menu.count() == len(theme.THEMES) and not menu.item(0).icon().isNull()
+    for lang in ("it", "en"):
+        c.set_language(lang)
+        for i in range(menu.count()):
+            menu.setCurrentRow(i)  # un clic o le frecce
+            t = theme.get(menu.item(i).data(Qt.UserRole))
+            assert c.settings.theme == t.name and t.name in (tmp_path / "c.json").read_text(encoding="utf-8")
+            assert c.karaoke.lyrics_view.theme is c.party.theme is t
+            qtbot.wait(10)
+            bar = c.tabs.tabBar()
+            assert bar.width() >= bar.sizeHint().width(), (lang, t.name)  # le schede ci stanno anche alla misura minima
+            for w in (c, c.karaoke.lyrics_view, c.party):
+                assert not w.grab().isNull()
+    assert c.player.path == playing  # il brano non si ferma
+    menu.close()
+    c.party.close()
+
+
+def test_book_look_sorts_by_title_and_jumps_to_letter(qtbot, tmp_path, samples):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QPushButton
+    c = make_console(qtbot, tmp_path)
+    import_and_wait(qtbot, c, [samples["mp3"].parent])
+    for song, title in zip(c.library.search(), ("zeta", "Èlite", "albero"), strict=False):
+        assert c.library.update_song(song.id, title, "X", "", "")
+    c.set_theme("Librone")
+    c.set_theme("Rosso")
+    c.set_theme("Librone")  # tornarci non deve rompere le linguette
+    titles = [c.library.get(c.song_list.item(i).data(Qt.UserRole)).title for i in range(c.song_list.count())]
+    order = [titles.index(t) for t in ("albero", "Èlite", "zeta")]
+    assert order == sorted(order)
+    tabs = {b.text(): b for b in c.letter_tabs.findChildren(QPushButton)}
+    tabs["E"].click()
+    assert c.song_list.currentRow() == order[1]

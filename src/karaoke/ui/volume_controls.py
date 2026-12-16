@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QCheckBox, QGridLayout, QLabel, QPushButton, QSizePolicy, QSlider, QWidget
 
 from karaoke.i18n import tr
 from karaoke.ui.icons import icon
 
-MUTED_RED = "#b3121a"
+MUTED_RED, MUTED_RED_DARK = "#b3121a", "#ff7a70"  # il secondo sui fondi scuri
 
 
 class VolumeControls(QWidget):
@@ -53,7 +54,8 @@ class VolumeControls(QWidget):
 
     def _draw_mute(self, *_) -> None:
         off = self.mute.isChecked()
-        self.mute.setIcon(icon("mic_off" if off else "mic", MUTED_RED if off else self._color))
+        red = MUTED_RED if QColor(self._color).lightness() < 128 else MUTED_RED_DARK
+        self.mute.setIcon(icon("mic_off" if off else "mic", red if off else self._color))
 
     def set_mic_enabled(self, on: bool) -> None:
         self.mic.setEnabled(on)

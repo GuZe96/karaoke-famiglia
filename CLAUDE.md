@@ -192,6 +192,10 @@ Dove le note sopra la contraddicono, vale questa parte.
   non combacia si provano gli altri di LRCLIB (`lrclib.versions`) e si riaggancia alla voce (`word_timing.relocate`: solo se righe vicine concordano
   sullo spostamento). «Importa > Sincronizza i testi di tutti i brani». Prova automatica: a posto 4 brani su 7 (Lauro 47/50, Spinnin 21/57,
   DArkSide 17/52, Ranieri 11/30 riagganciato di 19 s); Whiplash, METALI!! e Love Shot restano a tempi di riga. Per gli altri servirebbe isolare la voce solo per l'analisi: da chiedere all'utente.
+- **Grafiche** (16/12/2026, ramo `worktree-grafiche`): oltre al juke-box (4 colori, predefinito) ci sono Musicassette, Televideo, Manifesti, Librone.
+  Tasto «Grafica» in alto (`Console.show_looks`, miniature): cambia tutto dal vivo, salvato in `theme`. Colori e caratteri in `theme.THEMES`, QSS
+  proprio di ogni grafica in `theme.EXTRA`, disegni (righe, «In scena», coda, miniature) in `ui/looks.py`. Librone: ordine per titolo e linguette con
+  le lettere. Il Televideo usa il carattere VT323 (OFL, `src/karaoke/fonts/`, copiato anche dallo spec). Bozzetti: `docs/bozzetti/grafiche-nuove.html`.
 - **Pubblicare una versione**: alzare `__version__`, `installer\build.ps1`, release `vX.Y.Z` con `release\Soprano-portable.zip`.
 - Licenza GPL-3.0-or-later, obbligata da pedalboard (GPLv3). README in inglese (`README.md`) e italiano (`README.it.md`).
 

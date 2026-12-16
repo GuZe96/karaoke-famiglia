@@ -137,4 +137,4 @@ class LogoWidget(QWidget):
 
     def paintEvent(self, _ev) -> None:
         p = QPainter(self)
-        draw_logo(p, 4, 39, 33, WHITE, self.theme.side, (1 - math.cos(self._phase)) / 2)
+        draw_logo(p, 4, 39, 33, self.theme.on_cab, self.theme.on_cab_mark, (1 - math.cos(self._phase)) / 2)

@@ -1,4 +1,4 @@
-"""Il disco sul piatto: chi canta (o il prossimo) e il brano. L'etichetta gira mentre suona la musica."""
+"""Chi canta (o il prossimo) e il brano: qui il disco del juke-box, le altre grafiche in looks.py."""
 from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QStyle, QWidget
 
 from karaoke.i18n import tr
 from karaoke.ui.delegates import draw_art, load_art
+from karaoke.ui.looks import paint_now
 from karaoke.ui.theme import DEFAULT, INK, Theme, get, text_font, title_font
 
 LABEL = "#f6c21c"  # etichetta al centro del disco, se il brano non ha copertina
@@ -40,13 +41,17 @@ class NowCard(QWidget):
             self._timer.start() if on else self._timer.stop()
 
     def _turn(self) -> None:
-        self._angle = (self._angle + 4) % 360
-        self.update()
+        self._angle += 4
+        if self.theme.look in ("juke", "tape"):  # disco e bobine: le altre non hanno parti che girano
+            self.update()
 
     def paintEvent(self, _ev) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         w = self.width()
+        if self.theme.look != "juke":
+            paint_now(p, w, self.height(), self.theme, self.caption, self.singer, self.title, self._angle)
+            return
         c, rad, lab = QPointF(w - 128, 62), 152.0, 66.0
         p.setPen(Qt.NoPen)
         p.setBrush(QColor(self.theme.side).darker(128))

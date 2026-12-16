@@ -24,7 +24,7 @@ def test_every_text_is_translated():
                 for c in ast.walk(node.args[0]):
                     if isinstance(c, ast.Constant) and isinstance(c.value, str):
                         assert c.value in EN, f"{path.name}:{node.lineno}: {c.value!r}"
-    indirect = {LEGAL, HINT, *STATUS_TEXT.values(), *CASES.values(), *THEMES, *MODES.values()} - {"Aurora"}
+    indirect = {LEGAL, HINT, *STATUS_TEXT.values(), *CASES.values(), *(x for t in THEMES.values() for x in (t.label, t.live, t.after)), *MODES.values()} - {"Aurora"}
     assert indirect <= EN.keys()
 
 
@@ -63,7 +63,7 @@ def test_language_button_switches_live_and_back(qtbot, tmp_path):
     assert c.search.text() == "Brani"
     italian_only = {it for it, en in EN.items() if it != en}
     assert not [t for t in visible_texts(c) if t in italian_only]
-    assert c.settings.theme == "Rosso" and c.theme_box.currentText() == "Red"
+    assert c.settings.theme == "Rosso" and c.theme_box.currentText() == "Red jukebox"
     c.lang_btn.click()
     c.search.clear()
     assert c.settings.language == "it" and visible_texts(c) == before

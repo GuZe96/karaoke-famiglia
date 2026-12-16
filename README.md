@@ -67,7 +67,9 @@ Turn on **Phone queue** to show a QR code. Guests scan it with their phone while
 
 ### Look and language
 
-In **Settings**, open the **Look** tab to choose the jukebox color and whether the lyrics are shown as written, in all uppercase or in all lowercase. There is also a background option.
+**Design**, at the top right, changes the look of the whole program at once, even while someone is singing: Jukebox (in four colors), Cassette tapes, Teletext, Posters or Songbook. Your choice is remembered.
+
+In **Settings**, the **Look** tab has the same choice, and sets whether the lyrics are shown as written, in all uppercase or in all lowercase. There is also a background option.
 
 The button at the top right, **IT** or **EN**, switches the language.
 

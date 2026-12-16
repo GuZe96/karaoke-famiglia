@@ -6,7 +6,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 from PySide6.QtCore import QSize, QThread, Qt, Signal
-from PySide6.QtGui import QColor, QPainter, QPixmap
+from PySide6.QtGui import QPainter, QPalette, QPixmap
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
                                QListWidget, QListWidgetItem, QProgressBar, QPushButton, QVBoxLayout, QWidget)
 
@@ -19,7 +19,6 @@ from karaoke.library import covers
 from karaoke.library.db import DONE, ERROR, QUEUED, RUNNING, TODO, Library, make_key
 from karaoke.lyrics import lrclib
 from karaoke.lyrics.media import duration
-from karaoke.ui.theme import MUTED
 from karaoke.sites.sites import Site, sites_from_settings, sites_to_settings, validate_site
 
 HEIGHT = 1080  # il video si scarica alla migliore qualità fino a questa
@@ -138,7 +137,7 @@ class EmptyList(QListWidget):
         super().paintEvent(ev)
         if not self.count():
             p = QPainter(self.viewport())
-            p.setPen(QColor(MUTED))
+            p.setPen(self.palette().color(QPalette.Text))
             p.drawText(self.viewport().rect(), Qt.AlignCenter | Qt.TextWordWrap, self._hint)
 
 

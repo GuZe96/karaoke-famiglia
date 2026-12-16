@@ -67,7 +67,9 @@ Accendi la **Coda da cellulare** per mostrare un codice QR. Gli ospiti lo inquad
 
 ### Aspetto e lingua
 
-In **Impostazioni**, nella scheda **Aspetto**, scegli il colore del juke-box e se il testo della canzone resta com'è scritto, tutto maiuscolo o tutto minuscolo. C'è anche un'opzione per lo sfondo.
+**Grafica**, in alto a destra, cambia subito l'aspetto di tutto il programma, anche mentre qualcuno canta: Juke-box (in quattro colori), Musicassette, Televideo, Manifesti o Librone. La scelta resta salvata.
+
+In **Impostazioni**, nella scheda **Aspetto**, c'è la stessa scelta e decidi se il testo della canzone resta com'è scritto, tutto maiuscolo o tutto minuscolo. C'è anche un'opzione per lo sfondo.
 
 Il tasto in alto a destra, **IT** o **EN**, cambia la lingua.
 
