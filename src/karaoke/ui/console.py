@@ -17,7 +17,7 @@ from karaoke import __version__, i18n
 from karaoke.ui import theme as themes
 
 from karaoke.audio import devices
-from karaoke.audio.mic_engine import MicEngine
+from karaoke.audio.mic_engine import Mic, MicEngine
 from karaoke.config import Settings
 from karaoke.importer.importer import ImportReport, import_paths
 from karaoke.jobs.covers import CoverFetcher
@@ -49,6 +49,7 @@ from karaoke.ui.lyrics_view import CASES
 FILTER = "*.mp4 *.mkv *.webm *.mp3 *.m4a *.flac *.wav"
 IMPORT_FILTER = "*.mp4 *.mkv *.webm *.mp3 *.m4a *.flac *.wav *.lrc *.cdg *.zip"
 HINT = "Doppio clic: in coda  ·  clic destro: altre azioni  ·  trascina qui i file"
+MIC_NAMES = ("Microfono 1", "Microfono 2", "Microfono 3", "Microfono 4")
 KIND_TAG = {"cdg": "CDG", "video": "video", "audio": "LRC"}
 
 
@@ -156,6 +157,9 @@ class Console(QMainWindow):
         self.interstitial_ms = interstitial_ms
         self.karaoke = window or KaraokeWindow(player, settings.lyrics_delay_ms)
         self.mic: MicEngine | None = None
+        self._mic_setup = None  # ingressi e uscita con cui è partito il motore dei microfoni
+        self._ins: dict[str, tuple[int, int]] = {}  # microfoni collegati: nome -> (apparecchio, canale)
+        self._outs: dict[str, int] = {}
         self._queue_mode = False  # sta suonando un brano preso dalla coda
         self._start_token = 0
         self._now_item: QueueItem | None = None  # brano della coda in corso (per la copertina sul disco)
@@ -463,7 +467,21 @@ class Console(QMainWindow):
         self.delay.setSuffix(" ms")
         self.delay.setValue(s.lyrics_delay_ms)
         form.addRow(tr("Volume base"), self.base_vol)
-        form.addRow(tr("Volume microfono"), self.mic_vol)
+        form.addRow(tr("Volume microfoni"), self.mic_vol)
+        self.audio_form, self.mic_rows, self.mic_vols, self.mic_mutes = form, [], [], []
+        for name, m in zip(MIC_NAMES, (s.mics or []) + [{}] * len(MIC_NAMES)):
+            row, vol, mute = QWidget(), _slider(m.get("volume", 100)), QCheckBox(tr("Muto"))
+            row.setObjectName("plain")
+            vol.setAccessibleName(tr(name))
+            mute.setChecked(m.get("muted", False))
+            h = QHBoxLayout(row)
+            h.setContentsMargins(0, 0, 0, 0)
+            h.addWidget(vol, 1)
+            h.addWidget(mute)
+            form.addRow(tr(name), row)
+            self.mic_rows.append(row)
+            self.mic_vols.append(vol)
+            self.mic_mutes.append(mute)
         form.addRow(tr("Riverbero"), self.reverb)
         form.addRow(tr("Noise gate (0 = spento)"), self.mic_gate)
         form.addRow("", self.mic_fb)
@@ -529,12 +547,14 @@ class Console(QMainWindow):
         self.mode.addItem(tr("Microfono USB nel PC"), "usb")
         self.mode.addItem(tr("Mixer (al PC va solo la musica)"), "mixer")
         self.mode.setCurrentIndex(0 if s.mic_mode == "usb" else 1)
-        self.music_out, self.mic_in, self.mic_out = QComboBox(), QComboBox(), QComboBox()
+        self.music_out, self.mic_out = QComboBox(), QComboBox()
+        self.mic_ins = [QComboBox() for _ in MIC_NAMES]
         self.test_btn = QPushButton(tr("Prova audio"))
         dform.addRow(tr("Modo"), self.mode)
         dform.addRow(tr("Uscita musica"), self.music_out)
-        dform.addRow(tr("Ingresso microfono"), self.mic_in)
-        dform.addRow(tr("Uscita microfono"), self.mic_out)
+        for name, combo in zip(MIC_NAMES, self.mic_ins):
+            dform.addRow(tr(name), combo)
+        dform.addRow(tr("Uscita microfoni"), self.mic_out)
         dform.addRow("", self.test_btn)
         tabs.addTab(dbox, tr("Dispositivi"))
         # attività
@@ -567,22 +587,30 @@ class Console(QMainWindow):
                 self.music_out.addItem(desc, name)
         i = self.music_out.findData(self.settings.music_output_device)
         self.music_out.setCurrentIndex(max(i, 0))
-        if not enable:
-            return
-        try:
-            ins, outs = devices.input_devices(), devices.output_devices()
-        except Exception as e:  # PortAudio non disponibile
-            self.status.setText(tr("Audio microfono non disponibile: {}", e))
-            return
-        for d in ins:
-            self.mic_in.addItem(d.name, d.index)
-        for d in outs:
-            self.mic_out.addItem(d.name, d.index)
-        for combo, saved in ((self.mic_in, self.settings.mic_input_device),
-                             (self.mic_out, self.settings.mic_output_device)):
-            i = combo.findData(saved)
-            if i >= 0:
-                combo.setCurrentIndex(i)
+        if enable:
+            try:
+                self._ins = devices.mic_inputs(devices.input_devices())
+                self._outs = {name: d.index for name, d in devices.by_name(devices.output_devices()).items()}
+            except Exception as e:  # PortAudio non disponibile
+                self.status.setText(tr("Audio microfono non disponibile: {}", e))
+        s = self.settings
+        if s.mics is None:  # prima volta, o impostazioni fino alla 1.2.2
+            old = next((k for k, v in self._ins.items() if v == (s.mic_input_device, 0)), None)
+            saved = [old or next(iter(self._ins), "")]
+        else:
+            saved = [m.get("input", "") for m in s.mics]
+        out = s.mic_output_device
+        if not isinstance(out, str):
+            out = next((k for k, v in self._outs.items() if v == out), next(iter(self._outs), ""))
+        for combo in self.mic_ins:
+            combo.addItem(tr("Nessuno"), "")
+        for combo, names, name in (*((c, self._ins, n) for c, n in zip(self.mic_ins, saved + [""] * len(MIC_NAMES))),
+                                   (self.mic_out, self._outs, out)):
+            for k in names:
+                combo.addItem(k, k)
+            if name and name not in names:  # scollegato: la scelta resta per quando torna
+                combo.addItem(name, name)
+            combo.setCurrentIndex(max(combo.findData(name), 0))
 
     # ------------------------------------------------------------------ collegamenti
     def _wire(self) -> None:
@@ -614,16 +642,16 @@ class Console(QMainWindow):
         self.show_btn.setCheckable(True)  # acceso (colore del tema) = finestra aperta
         self.show_btn.clicked.connect(self.karaoke.toggle_visible)
         self.karaoke.visibility_changed.connect(self.show_btn.setChecked)
-        for s in (self.base_vol, self.mic_vol, self.reverb, self.mic_gate):
+        for s in (self.base_vol, self.mic_vol, self.reverb, self.mic_gate, *self.mic_vols):
             s.valueChanged.connect(self._changed)
-        self.mic_mute.toggled.connect(self._changed)
-        self.mic_fb.toggled.connect(self._changed)
+        for b in (self.mic_mute, self.mic_fb, *self.mic_mutes):
+            b.toggled.connect(self._changed)
         self.delay.valueChanged.connect(self._changed)
         self.pitch.valueChanged.connect(self._tempo_changed)
         self.speed.valueChanged.connect(self._tempo_changed)
         self.queue_tone.valueChanged.connect(self._queue_tone_changed)
         self.queue_list.itemSelectionChanged.connect(self._queue_selection_changed)
-        for c in (self.mode, self.music_out, self.mic_in, self.mic_out):
+        for c in (self.mode, self.music_out, *self.mic_ins, self.mic_out):
             c.currentIndexChanged.connect(self._changed)
         self.test_btn.clicked.connect(self.test_audio)
         self.pos_slider.sliderReleased.connect(self._seek)
@@ -950,13 +978,17 @@ class Console(QMainWindow):
         s.mic_gate, s.mic_feedback = self.mic_gate.value(), self.mic_fb.isChecked()
         s.mic_mode = self.mode.currentData()
         s.music_output_device = self.music_out.currentData() or "auto"
-        s.mic_input_device = self.mic_in.currentData()
+        s.mics = [{"input": c.currentData(), "volume": v.value(), "muted": m.isChecked()}
+                  for c, v, m in zip(self.mic_ins, self.mic_vols, self.mic_mutes)]
         s.mic_output_device = self.mic_out.currentData()
+        for row, m in zip(self.mic_rows, s.mics):
+            self.audio_form.setRowVisible(row, bool(m["input"]))
         self.player.set_volume(s.base_volume)
         self.player.set_audio_device(s.music_output_device)
         self.karaoke.set_delay_ms(s.lyrics_delay_ms)
         enabled = s.mic_mode == "usb"
-        for w in (self.mic_vol, self.reverb, self.mic_gate, self.mic_fb, self.mic_mute, self.mic_in, self.mic_out):
+        for w in (self.mic_vol, self.reverb, self.mic_gate, self.mic_fb, self.mic_mute, *self.mic_rows, *self.mic_ins,
+                  self.mic_out):
             w.setEnabled(enabled)
         for c in (self.bar_volumes, self.party.volumes):
             c.set_mic_enabled(enabled)
@@ -968,26 +1000,48 @@ class Console(QMainWindow):
             self.mic.set_feedback(s.mic_feedback)
         self._sync_mic()
 
-    def _sync_mic(self) -> None:
-        s = self.settings
-        want = s.mic_mode == "usb" and s.mic_input_device is not None and s.mic_output_device is not None
-        same = (self.mic is not None and self.mic.input_device == s.mic_input_device
-                and self.mic.output_device == s.mic_output_device)
-        if self.mic is not None and (not want or not same):
+    def _engine_mics(self) -> list[Mic]:
+        return [Mic(*self._ins[m["input"]], m["volume"] / 100, m["muted"])
+                for m in self.settings.mics if m["input"] in self._ins]
+
+    def _stop_mic(self) -> None:
+        if self.mic is not None:
             self.mic.stop()
             self.mic = None
-        if want and self.mic is None:
+
+    def _sync_mic(self) -> None:
+        s = self.settings
+        chosen = [m["input"] for m in s.mics if m["input"]]
+        want = s.mic_mode == "usb" and bool(chosen) and bool(s.mic_output_device)
+        setup = (chosen, s.mic_output_device)
+        if not want or setup != self._mic_setup:
+            self._stop_mic()
+        if not want:
+            self.status.setText(tr("Microfono spento") if s.mic_mode == "usb" else tr("Modo mixer: solo musica"))
+            return
+        mics = self._engine_mics()
+        if self.mic is not None:
+            for i, m in enumerate(mics):
+                self.mic.set_mic(i, m.volume, m.muted)
+            return
+        self._mic_setup = setup
+        missing = [k for k in chosen if k not in self._ins]
+        if mics:
             try:
-                eng = MicEngine(s.mic_input_device, s.mic_output_device, volume=s.mic_volume / 100,
+                if s.mic_output_device not in self._outs:
+                    raise RuntimeError(tr("{}: non trovato", s.mic_output_device))
+                eng = MicEngine(mics, self._outs[s.mic_output_device], volume=s.mic_volume / 100,
                                 reverb=s.reverb / 100, muted=s.mic_muted,
                                 gate=s.mic_gate / 100, feedback=s.mic_feedback)
                 eng.start()
-                self.mic = eng
-                self.status.setText(tr("Microfono attivo"))
             except Exception as e:
-                self.status.setText(tr("Microfono non avviato: {}", e))
-        elif not want:
-            self.status.setText(tr("Microfono spento") if s.mic_mode == "usb" else tr("Modo mixer: solo musica"))
+                self.say(tr("Microfono non avviato: {}", e))
+                return
+            self.mic = eng
+            missing += [k for k in chosen if k in self._ins and self._ins[k][0] in eng.failed]
+            self.status.setText(tr("Microfoni attivi: {}", len(chosen) - len(missing)))
+        if missing:
+            self.say(tr("Microfoni non collegati: {}. Ricollegali e riavvia Soprano.", ", ".join(missing)))
 
     # ------------------------------------------------------------------ copertine
     def _cover_path(self, song: Song):
@@ -1385,7 +1439,7 @@ class Console(QMainWindow):
 
     def test_audio(self) -> None:
         try:
-            devices.play_test_tone(self.mic_out.currentData())
+            devices.play_test_tone(self._outs.get(self.mic_out.currentData()))
         except Exception as e:
             self.status.setText(tr("Prova audio non riuscita: {}", e))
 
@@ -1401,6 +1455,9 @@ class Console(QMainWindow):
         self.time_label.setText(f"{_mmss(self.player.position() if d > 0 else 0)} / {_mmss(max(d, 0))}")
         self._update_party()
         self._offer_update()
+        if self.mic is not None and self.mic.lost:  # un microfono scollegato: si riparte con gli altri
+            self._stop_mic()
+            self._sync_mic()
         if self._queue_mode and self.player.finished():
             if self.party_paused:
                 if not self._pause_shown:
@@ -1421,8 +1478,7 @@ class Console(QMainWindow):
         self.manager.wait(8000)
         self.processing.stop()
         self.processing.wait(3)
-        if self.mic is not None:
-            self.mic.stop()
+        self._stop_mic()
         self.karaoke.close()
         self.player.shutdown()
         self.library.close()

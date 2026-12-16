@@ -53,7 +53,7 @@ Soprano checks for a new version when it starts and then every 5 minutes. If the
 
 ### Microphone
 
-- **USB microphone in this PC**: the microphone is plugged into the PC. Soprano adds reverb, a noise gate and a feedback filter (against whistles and echo from the speakers). Use **Mute microphones** to mute them.
+- **USB microphone in this PC**: up to 4 microphones plugged into the PC, chosen in **Settings > Devices**. In **Settings > Sound** each one has its own volume and mute. Soprano adds reverb, a noise gate and a feedback filter (against whistles and echo from the speakers). Use **Mute microphones** to mute them.
 - **Mixer (this PC only plays the music)**: the microphones go to a mixer, and the PC sends only the music to it.
 - The feedback filter is not an echo canceller. Keep the microphone away from the speakers and the volume not too high.
 

@@ -53,7 +53,7 @@ Soprano controlla se c'è una versione nuova all'avvio e poi ogni 5 minuti. Se c
 
 ### Microfono
 
-- **Microfono USB nel PC**: il microfono è collegato al PC. Soprano aggiunge riverbero, noise gate e filtro anti-ritorno (contro fischi ed eco dalle casse). Per silenziarli usa **Muto microfoni**.
+- **Microfono USB nel PC**: fino a 4 microfoni collegati al PC, scelti in **Impostazioni > Dispositivi**. In **Impostazioni > Audio** ognuno ha il suo volume e il suo muto. Soprano aggiunge riverbero, noise gate e filtro anti-ritorno (contro fischi ed eco dalle casse). Per silenziarli usa **Muto microfoni**.
 - **Mixer (al PC va solo la musica)**: i microfoni vanno al mixer, e il PC manda al mixer solo la musica.
 - Il filtro anti-ritorno non è un cancellatore d'eco. Tieni il microfono lontano dalle casse e il volume non troppo alto.
 
